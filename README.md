@@ -22,6 +22,13 @@ NFS5-decomp - attempt bit2bit decompile original Demo version from here (https:/
   Many thanks for legendary OST
 </h4>
 
+### Current status decompilation binaries Eagle Engine and THRASH API (codename game engine and render api)
+
+[nfs5-2026-12-02_01.59.30.webm](https://github.com/user-attachments/assets/4cd96b83-338b-429f-a120-be853a85f5c2)
+
+
+https://github.com/user-attachments/assets/5e435f25-e50e-4740-911b-d3a19521b542
+
 ## Authors
 
 - Herman Semenoff <<GermanAizek@yandex.ru>>
