@@ -5,6 +5,12 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include "win32_compat.h"
+#endif
+
 /* weak attributes allow unit tests or actual implementations to override */
 #if defined(_WIN32)
 #define WEAK_SYM
@@ -95,8 +101,8 @@ WEAK_SYM void sub_571890(uint32_t v) { (void)v; }
 WEAK_SYM void sub_572150(void *a, void *b, void *c) { (void)a; (void)b; (void)c; }
 
 WEAK_SYM void sub_530550(void *p) { (void)p; }
-WEAK_SYM void sub_530870(void *p) { (void)p; }
-WEAK_SYM void sub_530880(void *p) { (void)p; }
+WEAK_SYM void sub_530870(void *p) { if (p) EnterCriticalSection((LPCRITICAL_SECTION)p); }
+WEAK_SYM void sub_530880(void *p) { if (p) LeaveCriticalSection((LPCRITICAL_SECTION)p); }
 WEAK_SYM void sub_537E80(void *obj, void *arg1, void *arg2) { (void)obj; (void)arg1; (void)arg2; }
 WEAK_SYM void sub_55BD70(int val) { (void)val; }
 WEAK_SYM void sub_580790(void *obj, void *arg, int val) { (void)obj; (void)arg; (void)val; }

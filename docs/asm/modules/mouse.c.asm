@@ -1,5 +1,5 @@
 ; Module: mouse.c
-; Total Matched Functions: 61
+; Total Matched Functions: 55
 ; Target: Porsche.exe
 
 ; Function: MOUSE_sub_535702
@@ -755,81 +755,6 @@ _MOUSE_sub_535d68:
   00535DEE:  90                    nop     
   00535DEF:  90                    nop     
 
-; Function: MOUSE_axis_set_28
-; Address:  0x00535DF0 - 0x00535E10 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_28:
-  00535DF0:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535DF4:  50                    push    eax
-  00535DF5:  6a 28                 push    0x28
-  00535DF7:  89 41 04              mov     dword ptr [ecx + 4], eax
-  00535DFA:  e8 61 8c 00 00        call    0x53ea60
-  00535DFF:  83 c4 08              add     esp, 8
-  00535E02:  c2 04 00              ret     4
-  00535E05:  90                    nop     
-  00535E06:  90                    nop     
-  00535E07:  90                    nop     
-  00535E08:  90                    nop     
-  00535E09:  90                    nop     
-  00535E0A:  90                    nop     
-  00535E0B:  90                    nop     
-  00535E0C:  90                    nop     
-  00535E0D:  90                    nop     
-  00535E0E:  90                    nop     
-  00535E0F:  90                    nop     
-
-; Function: MOUSE_axis_set_04
-; Address:  0x00535E10 - 0x00535E30 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_04:
-  00535E10:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535E14:  50                    push    eax
-  00535E15:  6a 04                 push    4
-  00535E17:  89 41 08              mov     dword ptr [ecx + 8], eax
-  00535E1A:  e8 41 8c 00 00        call    0x53ea60
-  00535E1F:  83 c4 08              add     esp, 8
-  00535E22:  c2 04 00              ret     4
-  00535E25:  90                    nop     
-  00535E26:  90                    nop     
-  00535E27:  90                    nop     
-  00535E28:  90                    nop     
-  00535E29:  90                    nop     
-  00535E2A:  90                    nop     
-  00535E2B:  90                    nop     
-  00535E2C:  90                    nop     
-  00535E2D:  90                    nop     
-  00535E2E:  90                    nop     
-  00535E2F:  90                    nop     
-
-; Function: MOUSE_axis_set_39
-; Address:  0x00535E30 - 0x00535E50 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_39:
-  00535E30:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535E34:  50                    push    eax
-  00535E35:  6a 39                 push    0x39
-  00535E37:  89 41 0c              mov     dword ptr [ecx + 0xc], eax
-  00535E3A:  e8 21 8c 00 00        call    0x53ea60
-  00535E3F:  83 c4 08              add     esp, 8
-  00535E42:  c2 04 00              ret     4
-  00535E45:  90                    nop     
-  00535E46:  90                    nop     
-  00535E47:  90                    nop     
-  00535E48:  90                    nop     
-  00535E49:  90                    nop     
-  00535E4A:  90                    nop     
-  00535E4B:  90                    nop     
-  00535E4C:  90                    nop     
-  00535E4D:  90                    nop     
-  00535E4E:  90                    nop     
-  00535E4F:  90                    nop     
-
 ; Function: MOUSE_axis_set_3a
 ; Address:  0x00535E50 - 0x00535E80 (48 bytes)
 ; Module:   mouse.c
@@ -858,81 +783,6 @@ _MOUSE_axis_set_3a:
   00535E7D:  90                    nop     
   00535E7E:  90                    nop     
   00535E7F:  90                    nop     
-
-; Function: MOUSE_axis_set_3c
-; Address:  0x00535E80 - 0x00535EA0 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_3c:
-  00535E80:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535E84:  50                    push    eax
-  00535E85:  6a 3c                 push    0x3c
-  00535E87:  89 41 2c              mov     dword ptr [ecx + 0x2c], eax
-  00535E8A:  e8 d1 8b 00 00        call    0x53ea60
-  00535E8F:  83 c4 08              add     esp, 8
-  00535E92:  c2 04 00              ret     4
-  00535E95:  90                    nop     
-  00535E96:  90                    nop     
-  00535E97:  90                    nop     
-  00535E98:  90                    nop     
-  00535E99:  90                    nop     
-  00535E9A:  90                    nop     
-  00535E9B:  90                    nop     
-  00535E9C:  90                    nop     
-  00535E9D:  90                    nop     
-  00535E9E:  90                    nop     
-  00535E9F:  90                    nop     
-
-; Function: MOUSE_axis_set_09
-; Address:  0x00535EA0 - 0x00535EC0 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_09:
-  00535EA0:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535EA4:  50                    push    eax
-  00535EA5:  6a 09                 push    9
-  00535EA7:  89 41 14              mov     dword ptr [ecx + 0x14], eax
-  00535EAA:  e8 b1 8b 00 00        call    0x53ea60
-  00535EAF:  83 c4 08              add     esp, 8
-  00535EB2:  c2 04 00              ret     4
-  00535EB5:  90                    nop     
-  00535EB6:  90                    nop     
-  00535EB7:  90                    nop     
-  00535EB8:  90                    nop     
-  00535EB9:  90                    nop     
-  00535EBA:  90                    nop     
-  00535EBB:  90                    nop     
-  00535EBC:  90                    nop     
-  00535EBD:  90                    nop     
-  00535EBE:  90                    nop     
-  00535EBF:  90                    nop     
-
-; Function: MOUSE_axis_set_15
-; Address:  0x00535EC0 - 0x00535EE0 (32 bytes)
-; Module:   mouse.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_MOUSE_axis_set_15:
-  00535EC0:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  00535EC4:  50                    push    eax
-  00535EC5:  6a 15                 push    0x15
-  00535EC7:  89 41 18              mov     dword ptr [ecx + 0x18], eax
-  00535ECA:  e8 91 8b 00 00        call    0x53ea60
-  00535ECF:  83 c4 08              add     esp, 8
-  00535ED2:  c2 04 00              ret     4
-  00535ED5:  90                    nop     
-  00535ED6:  90                    nop     
-  00535ED7:  90                    nop     
-  00535ED8:  90                    nop     
-  00535ED9:  90                    nop     
-  00535EDA:  90                    nop     
-  00535EDB:  90                    nop     
-  00535EDC:  90                    nop     
-  00535EDD:  90                    nop     
-  00535EDE:  90                    nop     
-  00535EDF:  90                    nop     
 
 ; Function: MOUSE_set_field_1c_and_notify
 ; Address:  0x00535EE0 - 0x00535F00 (32 bytes)

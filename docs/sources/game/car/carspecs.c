@@ -107,3 +107,12 @@ int CarSpecs_GetRedlineRPM(int carId)
     CarPhysicsSpecs* specs = CarSpecs_GetSpecs(carId);
     return specs ? specs->redlineRPM : 6500;
 }
+
+void sub_00412010(void)
+{
+}
+
+void sub_00413E80(void)
+{
+}
+

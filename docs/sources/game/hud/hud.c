@@ -557,4 +557,9 @@ uint64_t HUD_sub_420900(void) { return ((uint64_t)0x1B << 32) | 0x78; }
 int HUD_sub_420910(void) { return 0; }
 int HUD_sub_420930(void) { return 0; }
 
+void sub_00425740(void)
+{
+}
+
+
 

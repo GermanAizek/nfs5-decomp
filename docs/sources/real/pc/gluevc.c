@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 #include "../thrash/thrash.h"
 
 /* ------------------------------------------------------------------ */
@@ -129,6 +130,19 @@ int THRASH_opendll(const char *path)
     }
 
     g_hDriver = LoadLibraryA(path);
+#ifdef _WIN32
+    if (!g_hDriver) {
+        char alt_path[260];
+        strncpy(alt_path, path, sizeof(alt_path) - 1);
+        alt_path[sizeof(alt_path) - 1] = '\0';
+        for (char *p = alt_path; *p; p++) {
+            if (*p == '/') *p = '\\';
+        }
+        char *ext = strstr(alt_path, ".so");
+        if (ext) strcpy(ext, ".dll");
+        g_hDriver = LoadLibraryA(alt_path);
+    }
+#endif
     if (!g_hDriver) {
         fprintf(stderr, "THRASH_opendll - LOADLIBRARY FAILED ON \"%s\".\n", path);
         return 0;
@@ -184,9 +198,6 @@ int THRASH_opendll(const char *path)
         g_hDriver = NULL;
         return 0;
     }
-
-    printf("THRASH driver loaded: %s\n",
-           g_thrash.about ? g_thrash.about() : path);
     return 1;
 }
 

@@ -22,6 +22,20 @@ extern "C" {
  *   ... and remaining parts functions (86 total)
  * ------------------------------------------------------------------------- */
 
+typedef struct PhysPartsSimData {
+    char  carName[64];
+    float massKg;
+    float wheelbaseMm;
+    int   numGears;
+    float reverseRatio;
+    float gearRatios[8];   /* 1-based [1..7], [0]=neutral */
+    float finalDrive;
+    float maxSpeedKmh;
+    float redlineRpm;
+    float torqueCurve[15]; /* sampled from 1000 RPM to redline */
+    int   loaded;
+} PhysPartsSimData;
+
 void  PhysParts_Init(void);
 int   PhysParts_LoadSimFile(const char *carName);
 int   PhysParts_LoadAisFile(const char *carName);
@@ -30,6 +44,8 @@ void  PhysParts_ApplyDamage(int partType, float damage);
 void  PhysParts_RepairPart(int partType);
 float PhysParts_GetEnginePower(void);
 void  PhysParts_UpdatePhysics(float dt);
+const PhysPartsSimData* PhysParts_GetSimData(void);
+float PhysParts_GetTorqueAtRPM(float rpm);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,5 @@
 ; Module: systask.c
-; Total Matched Functions: 40
+; Total Matched Functions: 36
 ; Target: Porsche.exe
 
 ; Function: SYNCTASK_add
@@ -801,22 +801,6 @@ _sub_005352A0:
   005352CE:  90                    nop     
   005352CF:  90                    nop     
 
-; Function: task_set_data
-; Address:  0x005352D0 - 0x005352E0 (16 bytes)
-; Module:   systask.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_task_set_data:
-  005352D0:  8b 44 24 04           mov     eax, dword ptr [esp + 4]
-  005352D4:  89 41 24              mov     dword ptr [ecx + 0x24], eax
-  005352D7:  c2 04 00              ret     4
-  005352DA:  90                    nop     
-  005352DB:  90                    nop     
-  005352DC:  90                    nop     
-  005352DD:  90                    nop     
-  005352DE:  90                    nop     
-  005352DF:  90                    nop     
-
 ; Function: SYSTASK_sub_5352e0
 ; Address:  0x005352E0 - 0x005352F0 (16 bytes)
 ; Module:   systask.c
@@ -827,28 +811,6 @@ _SYSTASK_sub_5352e0:
   005352E4:  83 f8 03              cmp     eax, 3
   005352E7:  77 3d                 ja      0x535326
   005352E9:  ff 24 85 2c 53 53 00  jmp     dword ptr [eax*4 + 0x53532c]
-
-; Function: task_get_word_e
-; Address:  0x005352F0 - 0x005352FB (11 bytes)
-; Module:   systask.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_task_get_word_e:
-  005352F0:  8b 4c 24 04           mov     ecx, dword ptr [esp + 4]
-  005352F4:  33 c0                 xor     eax, eax
-  005352F6:  66 8b 41 0e           mov     ax, word ptr [ecx + 0xe]
-  005352FA:  c3                    ret     
-
-; Function: task_get_word_c
-; Address:  0x005352FB - 0x00535306 (11 bytes)
-; Module:   systask.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_task_get_word_c:
-  005352FB:  8b 54 24 04           mov     edx, dword ptr [esp + 4]
-  005352FF:  33 c0                 xor     eax, eax
-  00535301:  66 8b 42 0c           mov     ax, word ptr [edx + 0xc]
-  00535305:  c3                    ret     
 
 ; Function: SYSTASK_lookup_key_entry
 ; Address:  0x00535306 - 0x0053531B (21 bytes)
@@ -1254,16 +1216,6 @@ _sub_00535630:
   0053566D:  c3                    ret     
   0053566E:  90                    nop     
   0053566F:  90                    nop     
-
-; Function: cleanup_task_sub
-; Address:  0x00535670 - 0x00535680 (16 bytes)
-; Module:   systask.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_cleanup_task_sub:
-  00535670:  e8 bb ff ff ff        call    0x535630
-  00535675:  c7 05 80 bf 69 00 00 00 00 00  mov     dword ptr [0x69bf80], 0
-  0053567F:  c3                    ret     
 
 ; Function: SYSTASK_sub_535680
 ; Address:  0x00535680 - 0x0053569D (29 bytes)

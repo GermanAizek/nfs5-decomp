@@ -1,5 +1,5 @@
 ; Module: input.c
-; Total Matched Functions: 102
+; Total Matched Functions: 94
 ; Target: Porsche.exe
 
 ; Function: INPUT_sub_00531140
@@ -358,15 +358,6 @@ _INPUT_sub_0053143A:
   0053145E:  5b                    pop     ebx
   0053145F:  c3                    ret     
 
-; Function: INPUT_set_mode_100
-; Address:  0x00531460 - 0x00531467 (7 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_set_mode_100:
-  00531460:  b9 00 01 00 00        mov     ecx, 0x100
-  00531465:  eb d8                 jmp     0x53143f
-
 ; Function: INPUT_sub_00531467
 ; Address:  0x00531467 - 0x00531496 (47 bytes)
 ; Module:   input.c
@@ -386,19 +377,6 @@ _INPUT_sub_00531467:
   00531494:  5b                    pop     ebx
   00531495:  c3                    ret     
 
-; Function: INPUT_epilogue_ret
-; Address:  0x00531496 - 0x0053149E (8 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_epilogue_ret:
-  00531496:  8b f3                 mov     esi, ebx
-  00531498:  5f                    pop     edi
-  00531499:  8b c6                 mov     eax, esi
-  0053149B:  5e                    pop     esi
-  0053149C:  5b                    pop     ebx
-  0053149D:  c3                    ret     
-
 ; Function: INPUT_sub_0053149E
 ; Address:  0x0053149E - 0x005314BB (29 bytes)
 ; Module:   input.c
@@ -417,21 +395,6 @@ _INPUT_sub_0053149E:
   005314B8:  5e                    pop     esi
   005314B9:  5b                    pop     ebx
   005314BA:  c3                    ret     
-
-; Function: INPUT_epilogue_call
-; Address:  0x005314BB - 0x005314CA (15 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_epilogue_call:
-  005314BB:  52                    push    edx
-  005314BC:  e8 5f d1 03 00        call    0x56e620
-  005314C1:  83 c4 04              add     esp, 4
-  005314C4:  8b f0                 mov     esi, eax
-  005314C6:  5f                    pop     edi
-  005314C7:  5e                    pop     esi
-  005314C8:  5b                    pop     ebx
-  005314C9:  c3                    ret     
 
 ; Function: INPUT_sub_005314CA
 ; Address:  0x005314CA - 0x00531560 (150 bytes)
@@ -3219,54 +3182,6 @@ _INPUT_sub_00532A40:
   00532AEE:  90                    nop     
   00532AEF:  90                    nop     
 
-; Function: INPUT_init_device_0
-; Address:  0x00532AF0 - 0x00532B00 (16 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_init_device_0:
-  00532AF0:  68 c0 c5 5d 00        push    0x5dc5c0
-  00532AF5:  e8 46 ff ff ff        call    0x532a40
-  00532AFA:  59                    pop     ecx
-  00532AFB:  c3                    ret     
-  00532AFC:  90                    nop     
-  00532AFD:  90                    nop     
-  00532AFE:  90                    nop     
-  00532AFF:  90                    nop     
-
-; Function: INPUT_init_device_1
-; Address:  0x00532B00 - 0x00532B10 (16 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_init_device_1:
-  00532B00:  68 f0 c5 5d 00        push    0x5dc5f0
-  00532B05:  e8 36 ff ff ff        call    0x532a40
-  00532B0A:  59                    pop     ecx
-  00532B0B:  c3                    ret     
-  00532B0C:  90                    nop     
-  00532B0D:  90                    nop     
-  00532B0E:  90                    nop     
-  00532B0F:  90                    nop     
-
-; Function: INPUT_init_device_null
-; Address:  0x00532B10 - 0x00532B20 (16 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_init_device_null:
-  00532B10:  6a 00                 push    0
-  00532B12:  e8 29 ff ff ff        call    0x532a40
-  00532B17:  59                    pop     ecx
-  00532B18:  c3                    ret     
-  00532B19:  90                    nop     
-  00532B1A:  90                    nop     
-  00532B1B:  90                    nop     
-  00532B1C:  90                    nop     
-  00532B1D:  90                    nop     
-  00532B1E:  90                    nop     
-  00532B1F:  90                    nop     
-
 ; Function: INPUT_get_device_0
 ; Address:  0x00532B20 - 0x00532B30 (16 bytes)
 ; Module:   input.c
@@ -3304,38 +3219,6 @@ _INPUT_get_device_1:
   00532B3D:  90                    nop     
   00532B3E:  90                    nop     
   00532B3F:  90                    nop     
-
-; Function: INPUT_device_poll_and_jmp
-; Address:  0x00532B40 - 0x00532B50 (16 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_device_poll_and_jmp:
-  00532B40:  e8 ab fe ff ff        call    0x5329f0
-  00532B45:  ff 25 68 b7 6b 00     jmp     dword ptr [0x6bb768]
-  00532B4B:  90                    nop     
-  00532B4C:  90                    nop     
-  00532B4D:  90                    nop     
-  00532B4E:  90                    nop     
-  00532B4F:  90                    nop     
-
-; Function: INPUT_device_hook_jmp
-; Address:  0x00532B50 - 0x00532B60 (16 bytes)
-; Module:   input.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_INPUT_device_hook_jmp:
-  00532B50:  ff 25 90 b7 6b 00     jmp     dword ptr [0x6bb790]
-  00532B56:  90                    nop     
-  00532B57:  90                    nop     
-  00532B58:  90                    nop     
-  00532B59:  90                    nop     
-  00532B5A:  90                    nop     
-  00532B5B:  90                    nop     
-  00532B5C:  90                    nop     
-  00532B5D:  90                    nop     
-  00532B5E:  90                    nop     
-  00532B5F:  90                    nop     
 
 ; Function: INPUT_sub_00532B60
 ; Address:  0x00532B60 - 0x00532BA0 (64 bytes)

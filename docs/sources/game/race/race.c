@@ -85,3 +85,12 @@ void Race_Abort(void)
 {
     s_raceState = RACE_STATE_FINISHED;
 }
+
+void sub_00414E90(void)
+{
+}
+
+void sub_004152C0(void)
+{
+}
+

@@ -29,7 +29,7 @@
  * ------------------------------------------------------------------------- */
 #define REPLAY_BUF_DWORDS  0xF89
 
-char     g_dataPath[260] = "GameData/";       /* 0x659240 - game data root path */
+char     g_dataPath[260] = "";               /* 0x659240 - game data root path (BSS empty) */
 char     g_replaySubDir[260] = "Replay/";    /* 0x697E14 - replay sub-directory */
 int      g_replayMode = 0;                   /* 0x5E793C - replay playback mode */
 int      g_replayTick = 0;                   /* 0x5EB724 - final game tick counter */

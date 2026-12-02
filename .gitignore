@@ -31,3 +31,31 @@ _ReSharper*/
 #Nuget packages folder
 packages/
 *.pyc
+__pycache__/
+
+# Build artifacts
+build/
+/nfs5
+tests/test_cardata
+tests/test_fsh
+tests/test_thrash_linux
+tests/test_viv
+
+# Game data & local assets
+Drivers/
+FEDATA/
+GameData/
+SaveData/
+NFS5.ico
+install.txt
+openglz.def
+
+# Reverse engineering & scratch files
+Porsche.exe.c
+Porsche.exe.gzf
+Porsche.exe.h
+fe.txt
+fe_out.txt
+scratch/
+*.mp4
+*.webm

@@ -258,6 +258,35 @@ static inline BOOL CloseHandle(HANDLE h)
 }
 
 /* =========================================================================
+ * 7b. Critical Sections (mutex shims for Linux)
+ * ====================================================================== */
+typedef struct _CRITICAL_SECTION {
+    pthread_mutex_t mutex;
+} CRITICAL_SECTION, *PCRITICAL_SECTION, *LPCRITICAL_SECTION;
+
+static inline void InitializeCriticalSection(LPCRITICAL_SECTION cs) {
+    if (cs) {
+        pthread_mutexattr_t attr;
+        pthread_mutexattr_init(&attr);
+        pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+        pthread_mutex_init(&cs->mutex, &attr);
+        pthread_mutexattr_destroy(&attr);
+    }
+}
+
+static inline void EnterCriticalSection(LPCRITICAL_SECTION cs) {
+    if (cs) pthread_mutex_lock(&cs->mutex);
+}
+
+static inline void LeaveCriticalSection(LPCRITICAL_SECTION cs) {
+    if (cs) pthread_mutex_unlock(&cs->mutex);
+}
+
+static inline void DeleteCriticalSection(LPCRITICAL_SECTION cs) {
+    if (cs) pthread_mutex_destroy(&cs->mutex);
+}
+
+/* =========================================================================
  * 8.  Sleep
  * ====================================================================== */
 

@@ -129,6 +129,7 @@ static int g_trackSelectInitialized = 0;
 
 int TrackSelect_Init(void) {
     g_trackSelectInitialized = 1;
+    g_selectedTrack = 1;
     return 1;
 }
 

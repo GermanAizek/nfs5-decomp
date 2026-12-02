@@ -181,6 +181,7 @@ if(BUILD_ENGINE)
         src/frontend/common/Src/FEIntro.cpp
         src/game/Common/Render/RBillBoard.cpp
         src/game/Common/Render/RCustomLayers.cpp
+        src/game/render/NormandieTrack3D.cpp
     )
 
     add_library(reallib STATIC ${REAL_SOURCES})
@@ -198,6 +199,7 @@ if(BUILD_ENGINE)
         src/frontend/fert/src
         src/frontend/common/Src
         src/game/Common/Render
+        src/game/render
         ${SDL2_INCLUDE_DIRS}
     )
 

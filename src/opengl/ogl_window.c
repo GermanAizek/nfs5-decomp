@@ -168,10 +168,16 @@ int THRASH_setvideomode(int w, int h, int bpp) {
     ogl_window = SDL_CreateWindow("Need for Speed: Porsche Unleashed",
                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                   w, h, flags);
-    if (!ogl_window) return 0;
+    if (!ogl_window) {
+        fprintf(stderr, "THRASH_setvideomode: SDL_CreateWindow failed: %s\n", SDL_GetError());
+        return 0;
+    }
 
     ogl_context = SDL_GL_CreateContext(ogl_window);
-    if (!ogl_context) return 0;
+    if (!ogl_context) {
+        fprintf(stderr, "THRASH_setvideomode: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+        return 0;
+    }
 
     int disp_w = w, disp_h = h;
     SDL_GL_GetDrawableSize(ogl_window, &disp_w, &disp_h);

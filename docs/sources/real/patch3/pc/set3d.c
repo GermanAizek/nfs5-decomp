@@ -14,17 +14,16 @@ static int g_bpp    = 16;
 
 int SET3D_init(const char *driver_path, int width, int height, int bpp)
 {
-    fprintf(stderr, "Initializing rendering\n");
-
     g_width  = width;
     g_height = height;
     g_bpp    = bpp;
 
-    const char *driver_env = getenv("THRASH_DRIVERNAME");
-    if (driver_path && driver_path[0]) {
-        strncpy(g_driver_name, driver_path, sizeof(g_driver_name) - 1);
-    } else if (driver_env && driver_env[0]) {
+    const char *driver_env = getenv("THRASH_DRIVER");
+    if (!driver_env) driver_env = getenv("THRASH_DRIVERNAME");
+    if (driver_env && driver_env[0]) {
         strncpy(g_driver_name, driver_env, sizeof(g_driver_name) - 1);
+    } else if (driver_path && driver_path[0]) {
+        strncpy(g_driver_name, driver_path, sizeof(g_driver_name) - 1);
     } else {
 #if defined(_WIN32)
         strncpy(g_driver_name, "Drivers/openglz.dll", sizeof(g_driver_name) - 1);
@@ -48,6 +47,12 @@ int SET3D_init(const char *driver_path, int width, int height, int bpp)
     }
 
     if (!THRASH_init()) {
+        THRASH_closedll();
+        return 0;
+    }
+
+    if (!THRASH_setvideomode(g_width, g_height, g_bpp)) {
+        fprintf(stderr, "SET3D_init: THRASH_setvideomode failed\n");
         THRASH_closedll();
         return 0;
     }

@@ -33,6 +33,9 @@ struct Vec3 {
     float x, y, z;
     Vec3() : x(0), y(0), z(0) {}
     Vec3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
+    Vec3 operator+(const Vec3 &o) const { return Vec3(x + o.x, y + o.y, z + o.z); }
+    Vec3 operator-(const Vec3 &o) const { return Vec3(x - o.x, y - o.y, z - o.z); }
+    Vec3 operator*(float s) const { return Vec3(x * s, y * s, z * s); }
 };
 
 struct Vec2 {
@@ -97,6 +100,9 @@ static float s_trunkT        = 0.0f;
 
 static bool s_renderCar = false;
 static uint32_t s_carColor = 0xFFFFFFFF; // Grand Prix White
+static int  s_carVariant = 0; // 0:Carrera, 1:Carrera 4, 2:Carrera S, 3:Carrera 4S, 4:Targa, 5:Cabrio, 6:Turbo/GT2
+static int  s_carRoofOpen = 0;
+static int  s_headlightsMode = 0;
 static std::vector<GarageMesh> s_carMeshes;
 static THRASHTEXTURE *s_carShadowTex = nullptr;
 static THRASHTEXTURE *s_carExtIntTex = nullptr;
@@ -179,25 +185,111 @@ static bool ShouldKeepCarMesh(const std::string &name) {
     if (low.find("spoilerup") != std::string::npos) return false;
     if (low.find("spoilerw") != std::string::npos) return false;
     if (low.find("body1") != std::string::npos) return false;
-    if (low == "roof") return false; // Roof has sunroof hole; Roof1 is solid coupe roof!
-    if (low.find("skirtf1") != std::string::npos) return false;
-    if (low.find("wheelwell1") != std::string::npos) return false;
+    // Keep all 993 body/roof/spoiler/wheel variants so runtime variant switching
+    // (Carrera / Carrera S / Targa / Cabriolet / Turbo-GT2) works without reload.
+    if (low == "interiorsunroofglass") return false;
+    if (low == "interiorglass" || low == "interiorroof1glass" ||
+        low == "interiorroofglass" || low == "interiordoorglass") return false;
     if (low == "bottom1" || low == "bottom2") return false;
-    if (low == "treadfront1" || low == "treadrear1") return false;
-    if (low == "wheelfront1" || low == "wheelrear1") return false;
     if (low.find("wheelshadow") != std::string::npos) return false;
 
-    // Trunks: TrunkOut is the Carrera coupe engine lid; TrunkOut1 is aero/RS; TrunkOut2 is GT2 wing
-    if (low == "trunkout1" || low == "trunkout2") return false;
-
-    // Race livery decals and alternate model badges (stock Carrera only)
+    // Race livery decals and alternate model badges
     if (low == "decaltrunk1" || low == "decaltrunk2" || low == "decaltrunk3" ||
         low == "decaltrunk4" || low == "decaltrunk5") return false;
     if (low == "decaldoorl" || low == "decaldoorr" || low == "decalhoodr" || low == "decalhood1") return false;
-    if (low == "interiorsunroofglass") return false;
-    if (low == "sunroof") return false;
 
     return true;
+}
+
+// Dynamic visibility filter by active Porsche 993 body variant & roof toggle
+static bool IsActiveCarMesh(const std::string &name)
+{
+    bool isWide   = (s_carVariant == 2 || s_carVariant == 3 || s_carVariant == 6);
+    bool isTurbo  = (s_carVariant == 6);
+    bool isAeroS  = (s_carVariant == 2 || s_carVariant == 3);
+    bool isTarga  = (s_carVariant == 4);
+    bool isCabrio = (s_carVariant == 5);
+
+    if (name == "Body")       return !isWide;
+    if (name == "Body1")      return isWide;
+    if (name == "SkirtF")     return !isWide;
+    if (name == "SkirtF1")    return isWide;
+    if (name == "WheelWell")  return !isWide;
+    if (name == "WheelWell1") return isWide;
+    if (name == "WheelFront")  return !isWide;
+    if (name == "WheelFront1") return isWide;
+    if (name == "WheelRear")   return !isWide;
+    if (name == "WheelRear1")  return isWide;
+
+    if (name == "TrunkOut")   return !isAeroS && !isTurbo;
+    if (name == "TrunkOut1")  return isAeroS;
+    if (name == "TrunkOut2")  return isTurbo;
+    if (name == "SpoilerDown") return !isTurbo;
+    if (name == "SpoilerUp")   return false;
+    if (name == "SpoilerW")    return isTurbo;
+
+    if (name == "Roof")       return !isTarga && !isCabrio;
+    if (name == "SunRoof")    return !isTarga && !isCabrio && !s_carRoofOpen;
+    if (name == "Roof1")      return isTarga;
+    if (name == "InteriorRoof")  return !isTarga && !isCabrio;
+    if (name == "InteriorRoof1") return isTarga;
+    if (name == "Cabrio")     return isCabrio;
+    if (name == "CabrioUp")   return isCabrio && !s_carRoofOpen;
+    if (name == "CabrioDown") return isCabrio && s_carRoofOpen;
+
+    return true;
+}
+
+// Parse a 0x10xx 'rp' render-packet chunk, honoring the per-batch stream byte
+// offsets at +0x28/+0x30 (skind: 1=tv vertex base, 2=vu UV base) so mirrored
+// left/right damage halves (TrunkOut, SpoilerDown, HoodOut, Seat, Lights, etc.)
+// index their true vertex/normal/UV sub-ranges instead of aliasing offset 0.
+static void ParseCarRPChunk(const uint8_t *rp, size_t sz, std::vector<Triangle> &outTris)
+{
+    if (!rp || sz < 0x30) return;
+    int mat = rp[4];
+
+    int vBase = 0;
+    int uvBase = 0;
+    uint32_t numStreams = *(const uint32_t*)(rp + 0x28);
+    if (numStreams <= 8 && 0x30 + (size_t)numStreams * 16 <= sz) {
+        for (uint32_t s = 0; s < numStreams; ++s) {
+            const uint8_t *sp = rp + 0x30 + s * 16;
+            uint32_t soff = *(const uint32_t*)(sp + 4);
+            uint16_t skind = *(const uint16_t*)(sp + 10);
+            if (skind == 1) {
+                vBase = (int)(soff / 16u);
+            } else if (skind == 2) {
+                uvBase = (int)(soff / 8u);
+            }
+        }
+    }
+
+    const uint8_t *uI_ptr = nullptr;
+    for (size_t k = 0; k + 10 <= sz; ++k) {
+        if (rp[k] == 'u' && rp[k + 1] == 'I') {
+            uI_ptr = rp + k;
+            break;
+        }
+    }
+    if (!uI_ptr) return;
+
+    uint32_t idxCount = *(const uint32_t*)(uI_ptr + 2);
+    const uint8_t *vIdx = uI_ptr + 6;
+    const uint8_t *uIdx = uI_ptr + 6 + idxCount;
+    if (idxCount > sz || (size_t)(uIdx + idxCount - rp) > sz) return;
+
+    for (uint32_t t = 0; t + 2 < idxCount; t += 3) {
+        Triangle tri;
+        tri.v[0] = (int)vIdx[t + 0] + vBase;
+        tri.v[1] = (int)vIdx[t + 1] + vBase;
+        tri.v[2] = (int)vIdx[t + 2] + vBase;
+        tri.uv[0] = (int)uIdx[t + 0] + uvBase;
+        tri.uv[1] = (int)uIdx[t + 1] + uvBase;
+        tri.uv[2] = (int)uIdx[t + 2] + uvBase;
+        tri.mat = mat;
+        outTris.push_back(tri);
+    }
 }
 
 static void LoadCarModel()
@@ -273,13 +365,6 @@ static void LoadCarModel()
             std::string meshName = nameBuf;
             printf("ALL_CAR_NODE: [%s] keep=%d\n", meshName.c_str(), ShouldKeepCarMesh(meshName) ? 1 : 0);
             if (ShouldKeepCarMesh(meshName)) {
-                if (meshName == "SpoilerDown") {
-                    FILE *df = fopen("/tmp/spoiler_node.bin", "wb");
-                    if (df) {
-                        fwrite(decomp + pos, 1, 0x8000, df);
-                        fclose(df);
-                    }
-                }
                 s_carMeshes.push_back(GarageMesh());
                 curMesh = &s_carMeshes.back();
                 curMesh->name = meshName;
@@ -343,75 +428,7 @@ static void LoadCarModel()
                     curMesh->normals[i] = Vec3(nf[0], nf[1], nf[2]);
                 }
             } else if (tag[1] == 0x10 && tag[2] == 'r' && tag[3] == 'p' && abs_off + sz <= decompSize) {
-                const uint8_t *rp = decomp + abs_off;
-                int mat = rp[4];
-                const uint8_t *uI_ptr = nullptr;
-                for (size_t k = 0; k + 10 <= sz; ++k) {
-                    if (rp[k] == 'u' && rp[k+1] == 'I') {
-                        uI_ptr = rp + k;
-                        break;
-                    }
-                }
-                if (uI_ptr) {
-                    uint32_t idxCount = *(const uint32_t*)(uI_ptr + 2);
-                    const uint8_t *vIdx = uI_ptr + 6;
-                    const uint8_t *uIdx = uI_ptr + 6 + idxCount;
-                    if ((size_t)(uIdx + idxCount - rp) <= sz) {
-                        bool mirrorSpoiler = (curMesh->name == "SpoilerDown" && tag[0] >= 3);
-                        static int s_spoilerMirrorBase = -1;
-                        if (curMesh->name == "SpoilerDown" && tag[0] == 0) {
-                            s_spoilerMirrorBase = -1;
-                        }
-                        if (mirrorSpoiler && s_spoilerMirrorBase < 0) {
-                            s_spoilerMirrorBase = (int)curMesh->verts.size();
-                            size_t countToMirror = std::min((size_t)39, curMesh->verts.size());
-                            for (size_t vi = 0; vi < countToMirror; ++vi) {
-                                Vec3 mv = curMesh->verts[vi];
-                                mv.x = -mv.x;
-                                curMesh->verts.push_back(mv);
-                                if (vi < curMesh->normals.size()) {
-                                    Vec3 mn = curMesh->normals[vi];
-                                    mn.x = -mn.x;
-                                    curMesh->normals.push_back(mn);
-                                }
-                            }
-                        }
-                        for (uint32_t t = 0; t + 2 < idxCount; t += 3) {
-                            Triangle tri;
-                            if (mirrorSpoiler && s_spoilerMirrorBase >= 0) {
-                                int i0 = vIdx[t + 0];
-                                int i1 = vIdx[t + 1];
-                                int i2 = vIdx[t + 2];
-                                tri.v[0] = (i0 < 39) ? (s_spoilerMirrorBase + i0) : i0;
-                                tri.v[1] = (i2 < 39) ? (s_spoilerMirrorBase + i2) : i2; // flip winding
-                                tri.v[2] = (i1 < 39) ? (s_spoilerMirrorBase + i1) : i1;
-                                tri.uv[0] = uIdx[t + 0];
-                                tri.uv[1] = uIdx[t + 2];
-                                tri.uv[2] = uIdx[t + 1];
-                            } else {
-                                tri.v[0] = vIdx[t + 0];
-                                tri.v[1] = vIdx[t + 1];
-                                tri.v[2] = vIdx[t + 2];
-                                tri.uv[0] = uIdx[t + 0];
-                                tri.uv[1] = uIdx[t + 1];
-                                tri.uv[2] = uIdx[t + 2];
-                            }
-                            tri.mat = mat;
-                            if (tri.v[0] < (int)curMesh->verts.size() &&
-                                tri.v[1] < (int)curMesh->verts.size() &&
-                                tri.v[2] < (int)curMesh->verts.size()) {
-                                Vec3 edge1(curMesh->verts[tri.v[1]].x - curMesh->verts[tri.v[0]].x,
-                                           curMesh->verts[tri.v[1]].y - curMesh->verts[tri.v[0]].y,
-                                           curMesh->verts[tri.v[1]].z - curMesh->verts[tri.v[0]].z);
-                                Vec3 edge2(curMesh->verts[tri.v[2]].x - curMesh->verts[tri.v[0]].x,
-                                           curMesh->verts[tri.v[2]].y - curMesh->verts[tri.v[0]].y,
-                                           curMesh->verts[tri.v[2]].z - curMesh->verts[tri.v[0]].z);
-                                tri.normal = Normalize(Cross(edge1, edge2));
-                            }
-                            curMesh->tris.push_back(tri);
-                        }
-                    }
-                }
+                ParseCarRPChunk(decomp + abs_off, sz, curMesh->tris);
             }
         }
         pos += 16;
@@ -453,6 +470,13 @@ static void LoadCarModel()
         printf("CAR_MESH: [%-18s] v=%3zu, t=%3zu, m=%d, bounds=[(%.2f,%.2f,%.2f)..(%.2f,%.2f,%.2f)] hasRT=%d ident=%d anim=%d center=(%.2f,%.2f,%.2f)\n",
                mesh.name.c_str(), mesh.verts.size(), mesh.tris.size(), m0, minX, minY, minZ, maxX, maxY, maxZ,
                mesh.hasRT, mesh.isIdentRT, mesh.animPart, mesh.centerOffset.x, mesh.centerOffset.y, mesh.centerOffset.z);
+        if (mesh.name == "Steer") {
+            printf("STEER_RT: [%.4f, %.4f, %.4f, %.4f] [%.4f, %.4f, %.4f, %.4f] [%.4f, %.4f, %.4f, %.4f] [%.4f, %.4f, %.4f, %.4f]\n",
+                   mesh.rtMat[0], mesh.rtMat[1], mesh.rtMat[2], mesh.rtMat[3],
+                   mesh.rtMat[4], mesh.rtMat[5], mesh.rtMat[6], mesh.rtMat[7],
+                   mesh.rtMat[8], mesh.rtMat[9], mesh.rtMat[10], mesh.rtMat[11],
+                   mesh.rtMat[12], mesh.rtMat[13], mesh.rtMat[14], mesh.rtMat[15]);
+        }
     }
 
     // Decode car textures from decompressed 993.crp
@@ -536,7 +560,12 @@ static void LoadCarModel()
         if (0x2c90e0 + fshIntSz <= decompSize) {
             FSHContainer *fshInt = FSH_OpenMemory(decomp + 0x2c90e0, fshIntSz);
             if (fshInt) {
-                std::vector<uint32_t> intAtlas(256 * 256, 0xFF000000);
+                printf("INTERIOR_FSH: count=%d\n", FSH_GetImageCount(fshInt));
+                for (int ii = 0; ii < FSH_GetImageCount(fshInt); ++ii) {
+                    FSHImage *img = FSH_GetImage(fshInt, ii);
+                    if (img) printf("  int_img[%d]: '%s' %dx%d\n", ii, img->name, img->width, img->height);
+                }
+                std::vector<uint32_t> intAtlas(256 * 256, 0xFFBA9672);
                 DecodeAtlasSubimage(fshInt, "radi", intAtlas.data(), 256, 256, 0, 0);
                 DecodeAtlasSubimage(fshInt, "vent", intAtlas.data(), 256, 256, 64, 0);
                 DecodeAtlasSubimage(fshInt, "logo", intAtlas.data(), 256, 256, 64, 32);
@@ -588,6 +617,9 @@ extern "C" {
 int FEGarage3D_Init(void)
 {
     if (s_initialized) return 1;
+
+    s_meshes.clear();
+    s_carMeshes.clear();
 
     // 1. Load and decompress FEDATA/Models/garage.crp
     size_t rawSize = 0;
@@ -1243,7 +1275,7 @@ void FEGarage3D_Render(float dt)
             };
 
             for (const auto &mesh : s_carMeshes) {
-                if (mesh.verts.empty() || mesh.tris.empty()) continue;
+                if (mesh.verts.empty() || mesh.tris.empty() || !IsActiveCarMesh(mesh.name)) continue;
 
                 for (const auto &tri : mesh.tris) {
                     int mat = tri.mat;
@@ -1341,7 +1373,7 @@ void FEGarage3D_Render(float dt)
             THRASH_settexture(NULL);
 
             for (const auto &mesh : s_carMeshes) {
-                if (mesh.verts.empty() || mesh.tris.empty()) continue;
+                if (mesh.verts.empty() || mesh.tris.empty() || !IsActiveCarMesh(mesh.name)) continue;
 
                 for (const auto &tri : mesh.tris) {
                     int mat = tri.mat;
@@ -1376,10 +1408,10 @@ void FEGarage3D_Render(float dt)
                         float litB = ambB + dirB * (diff * 1.5f);
 
                         // Semi-transparent tinted glass
-                        uint32_t lr = (uint32_t)(litR * 0x20);
-                        uint32_t lg = (uint32_t)(litG * 0x30);
-                        uint32_t lb = (uint32_t)(litB * 0x40);
-                        tv[k].color = 0x48000000 | (lr << 16) | (lg << 8) | lb;
+                        uint32_t lr = (uint32_t)(litR * 0x1A);
+                        uint32_t lg = (uint32_t)(litG * 0x26);
+                        uint32_t lb = (uint32_t)(litB * 0x36);
+                        tv[k].color = 0x78000000 | (lr << 16) | (lg << 8) | lb;
                     }
                     THRASH_drawtri(&tv[0], &tv[1], &tv[2]);
                     drawnTris[pass]++;
@@ -1419,6 +1451,22 @@ void FEGarage3D_SetRenderCar(int enable)
 void FEGarage3D_SetCarColor(uint32_t argb)
 {
     s_carColor = argb;
+}
+
+void FEGarage3D_SetCarVariant(int variant, int roofOpen)
+{
+    s_carVariant = variant;
+    s_carRoofOpen = roofOpen ? 1 : 0;
+}
+
+int FEGarage3D_GetCarVariant(void)
+{
+    return s_carVariant;
+}
+
+void FEGarage3D_SetHeadlights(int mode)
+{
+    s_headlightsMode = mode ? 1 : 0;
 }
 
 int FEGarage3D_GetRenderCar(void)
@@ -1526,4 +1574,845 @@ int FEGarage3D_GetAutoRotate(void)
     return s_autoRotate ? 1 : 0;
 }
 
+static char s_licensePlateText[32] = "ALEX";
+
+void FEGarage3D_SetLicensePlateText(const char *text)
+{
+    if (text) {
+        strncpy(s_licensePlateText, text, sizeof(s_licensePlateText) - 1);
+        s_licensePlateText[sizeof(s_licensePlateText) - 1] = '\0';
+    }
+}
+
+const char* FEGarage3D_GetLicensePlateText(void)
+{
+    return s_licensePlateText;
+}
+
+static Vec2 ProjectCarPoint(const Vec3 &p, float turntableAngle) {
+    float cosT = cosf(turntableAngle);
+    float sinT = sinf(turntableAngle);
+    float pz = p.z - 0.20f;
+    float wx = p.x * cosT + pz * sinT;
+    float wy = p.y;
+    float wz = -p.x * sinT + pz * cosT + 0.20f;
+
+    float orbitRadius = 6.60f;
+    float orbitHeight = 1.60f;
+    Vec3 target(-0.45f, 0.32f, 0.0f);
+    float yaw = s_orbitYaw;
+    if (yaw == 0.0f || yaw == -0.65f) yaw = -0.54f;
+    Vec3 eye(orbitRadius * sinf(yaw), orbitHeight, orbitRadius * cosf(yaw));
+
+    Vec3 F = Normalize(Vec3(target.x - eye.x, target.y - eye.y, target.z - eye.z));
+    Vec3 up(0.0f, 1.0f, 0.0f);
+    Vec3 R = Normalize(Cross(F, up));
+    Vec3 U = Cross(R, F);
+
+    Vec3 d(wx - eye.x, wy - eye.y, wz - eye.z);
+    float vx = Dot(d, R);
+    float vy = Dot(d, U);
+    float vz = Dot(d, F);
+
+    float fovY = 38.0f;
+    float aspect = 640.0f / 480.0f;
+    float top = tanf(fovY * 0.5f * (float)M_PI / 180.0f);
+    float right = top * aspect;
+
+    if (vz <= 0.1f) return Vec2(-1000.0f, -1000.0f);
+
+    float ndcX = (vx / vz) / right;
+    float ndcY = (vy / vz) / top;
+
+    float sx = (ndcX + 1.0f) * 0.5f * 640.0f;
+    float sy = (1.0f - ndcY) * 0.5f * 480.0f;
+    return Vec2(sx, sy);
+}
+
+int FEGarage3D_PickPart(int screenX, int screenY)
+{
+    if (!s_renderCar || !s_initialized) return 0;
+
+    // 1. Check Hood (front trunk)
+    Vec2 hoodPt = ProjectCarPoint(Vec3(0.0f, 0.65f, -1.40f), s_turntableAngle);
+    float dxH = (float)screenX - hoodPt.u;
+    float dyH = (float)screenY - hoodPt.v;
+    if (dxH * dxH + dyH * dyH <= 75.0f * 75.0f) {
+        return 3; // Hood
+    }
+
+    // 2. Check Driver Door (left)
+    Vec2 ddoorPt = ProjectCarPoint(Vec3(0.85f, 0.65f, -0.05f), s_turntableAngle);
+    float dxD = (float)screenX - ddoorPt.u;
+    float dyD = (float)screenY - ddoorPt.v;
+    if (dxD * dxD + dyD * dyD <= 60.0f * 60.0f) {
+        return 1; // Driver door
+    }
+
+    // 3. Check Passenger Door (right)
+    Vec2 pdoorPt = ProjectCarPoint(Vec3(-0.85f, 0.65f, -0.05f), s_turntableAngle);
+    float dxP = (float)screenX - pdoorPt.u;
+    float dyP = (float)screenY - pdoorPt.v;
+    if (dxP * dxP + dyP * dyP <= 60.0f * 60.0f) {
+        return 2; // Passenger door
+    }
+
+    // 4. Check Trunk / Engine Lid (rear)
+    Vec2 trunkPt = ProjectCarPoint(Vec3(0.0f, 0.85f, 1.30f), s_turntableAngle);
+    float dxT = (float)screenX - trunkPt.u;
+    float dyT = (float)screenY - trunkPt.v;
+    if (dxT * dxT + dyT * dyT <= 65.0f * 65.0f) {
+        return 4; // Trunk / Engine lid
+    }
+
+    // 5. Check Turntable / Car Body
+    Vec2 centerPt = ProjectCarPoint(Vec3(0.0f, 0.40f, 0.0f), s_turntableAngle);
+    float dxC = (float)screenX - centerPt.u;
+    float dyC = (float)screenY - centerPt.v;
+    if (dxC * dxC + dyC * dyC <= 195.0f * 195.0f) {
+        return 5; // Turntable / Car body
+    }
+
+    return 0;
+}
+
+void FEGarage3D_RenderCockpit(float steerAngle, float speedKmh, float rpm, float headBobX, float headBobY)
+{
+    if (!s_initialized) {
+        if (!FEGarage3D_Init()) return;
+    }
+
+    // Cockpit Camera parameters
+    float fovY = 56.0f;
+    const float aspect = 640.0f / 480.0f;
+    const float zNear = 0.05f;
+    const float zFar = 50.0f;
+
+    // Driver eye position in cabin (Authentic Porsche 993 LHD driver camera)
+    Vec3 eye(-0.35f + headBobX, 0.98f + headBobY, 0.45f);
+    Vec3 target(-0.16f + headBobX * 0.5f, 0.76f + headBobY * 0.5f, -4.0f);
+
+    Vec3 F = Normalize(Vec3(target.x - eye.x, target.y - eye.y, target.z - eye.z));
+    Vec3 up(0.0f, 1.0f, 0.0f);
+    Vec3 R = Normalize(Cross(F, up));
+    Vec3 U = Cross(R, F);
+
+    // 1. OpenGL 3D Projection Matrix
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    float top = zNear * tanf(fovY * 0.5f * (float)M_PI / 180.0f);
+    float bottom = -top;
+    float right = top * aspect;
+    float left = -right;
+    glFrustum(left, right, bottom, top, zNear, zFar);
+
+    // 2. OpenGL 3D ModelView Matrix (LookAt camera)
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    float m[16] = {
+         R.x,  U.x, -F.x, 0.0f,
+         R.y,  U.y, -F.y, 0.0f,
+         R.z,  U.z, -F.z, 0.0f,
+        0.0f, 0.0f,  0.0f, 1.0f
+    };
+    glMultMatrixf(m);
+    glTranslatef(-eye.x, -eye.y, -eye.z);
+
+    // Set 3D render states
+    THRASH_setstate(THRASH_STATE_DEPTHBUFFER, 1);
+    THRASH_setstate(THRASH_STATE_CULL, THRASH_CULL_NONE);
+    THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_NONE);
+    glDepthMask(GL_TRUE);
+
+    // Interior lighting parameters (warm cashmere beige leather interior)
+    const float ambR = 135.0f / 255.0f;
+    const float ambG = 115.0f / 255.0f;
+    const float ambB = 90.0f  / 255.0f;
+
+    const float dirR = 160.0f / 255.0f;
+    const float dirG = 140.0f / 255.0f;
+    const float dirB = 110.0f / 255.0f;
+
+    Vec3 lightDir = Normalize(Vec3(0.2f, 0.9f, -0.3f));
+
+    THRASHTEXTURE *boundTex = (THRASHTEXTURE*)-1;
+
+    // Render cockpit meshes (clean interior view without camera-clipping seats/roof/low-poly wheel)
+    for (const auto &mesh : s_carMeshes) {
+        if (mesh.verts.empty() || mesh.tris.empty()) continue;
+
+        bool isWiper = (mesh.name == "Wiper1a");
+        bool isHood = (mesh.name == "HoodOut");
+        bool isDriverMirror = (mesh.name == "SideMirror" && mesh.animPart == CAR_PART_DOOR_LEFT);
+
+        if (!isWiper && !isHood && !isDriverMirror) continue;
+
+        for (const auto &tri : mesh.tris) {
+            int mat = tri.mat;
+            bool isGlass = (mesh.name == "DoorWindow" || mat == 31 || mat == 37 || mat == 38 || mat == 39);
+            if (isGlass) continue;
+
+            if (tri.v[0] >= (int)mesh.verts.size() ||
+                tri.v[1] >= (int)mesh.verts.size() ||
+                tri.v[2] >= (int)mesh.verts.size()) continue;
+
+            Vec3 worldV[3];
+            Vec3 worldN[3];
+
+            for (int k = 0; k < 3; ++k) {
+                int vi = tri.v[k];
+                Vec3 p = mesh.verts[vi];
+                Vec3 vn = (vi < (int)mesh.normals.size()) ? mesh.normals[vi] : tri.normal;
+
+                if (mesh.hasRT) {
+                    if (mesh.isIdentRT) {
+                        p.x += mesh.centerOffset.x;
+                        p.y += mesh.centerOffset.y;
+                        p.z += mesh.centerOffset.z;
+                    } else {
+                        float px = p.x * mesh.rtMat[0] + p.y * mesh.rtMat[4] + p.z * mesh.rtMat[8]  + mesh.centerOffset.x;
+                        float py = p.x * mesh.rtMat[1] + p.y * mesh.rtMat[5] + p.z * mesh.rtMat[9]  + mesh.centerOffset.y;
+                        float pz = p.x * mesh.rtMat[2] + p.y * mesh.rtMat[6] + p.z * mesh.rtMat[10] + mesh.centerOffset.z;
+                        float nx = vn.x * mesh.rtMat[0] + vn.y * mesh.rtMat[4] + vn.z * mesh.rtMat[8];
+                        float ny = vn.x * mesh.rtMat[1] + vn.y * mesh.rtMat[5] + vn.z * mesh.rtMat[9];
+                        float nz = vn.x * mesh.rtMat[2] + vn.y * mesh.rtMat[6] + vn.z * mesh.rtMat[10];
+                        p = Vec3(px, py, pz);
+                        vn = Vec3(nx, ny, nz);
+                    }
+                }
+
+                // Invert X from car model coordinates to OpenGL driver world space
+                p.x = -p.x;
+                vn.x = -vn.x;
+
+                worldV[k] = p;
+                worldN[k] = vn;
+            }
+
+            // After X inversion, winding order is reversed; swap vertices 1 and 2
+            Vec3 v0 = worldV[0];
+            Vec3 v1 = worldV[2];
+            Vec3 v2 = worldV[1];
+            Vec2 uv0 = (tri.uv[0] < (int)mesh.uvs.size()) ? mesh.uvs[tri.uv[0]] : Vec2(0, 0);
+            Vec2 uv1 = (tri.uv[2] < (int)mesh.uvs.size()) ? mesh.uvs[tri.uv[2]] : Vec2(0, 0);
+            Vec2 uv2 = (tri.uv[1] < (int)mesh.uvs.size()) ? mesh.uvs[tri.uv[1]] : Vec2(0, 0);
+
+            Vec3 faceN = Normalize(Cross(v1 - v0, v2 - v0));
+
+            THRASHTEXTURE *targetTex = nullptr;
+            if (isHood) {
+                targetTex = nullptr;
+            } else if (isWiper) {
+                targetTex = nullptr;
+            } else if (mat == 21 || mat == 22 || mat == 23 || mat == 24 || mat == 25 || mat == 27 || mat == 30) {
+                targetTex = s_carInteriorTex;
+            } else {
+                targetTex = s_carInteriorTex;
+            }
+
+            if (targetTex != boundTex) {
+                THRASH_settexture(targetTex);
+                boundTex = targetTex;
+            }
+
+            THRASHVERTEX tv[3];
+            Vec3 vList[3] = { v0, v1, v2 };
+            Vec2 uvList[3] = { uv0, uv1, uv2 };
+
+            for (int k = 0; k < 3; ++k) {
+                tv[k].x = vList[k].x;
+                tv[k].y = vList[k].y;
+                tv[k].z = vList[k].z;
+                tv[k].w = 1.0f;
+                tv[k].u = uvList[k].u;
+                tv[k].v = uvList[k].v;
+                tv[k].specular = 0;
+
+                float diff = Dot(faceN, lightDir);
+                if (diff < 0.0f) diff = 0.0f;
+
+                float litR = ambR + dirR * diff;
+                float litG = ambG + dirG * diff;
+                float litB = ambB + dirB * diff;
+
+                if (isHood) {
+                    // Authentic hood reflecting selected car color with lighting
+                    float baseR = ((s_carColor >> 16) & 0xFF) / 255.0f;
+                    float baseG = ((s_carColor >> 8) & 0xFF) / 255.0f;
+                    float baseB = (s_carColor & 0xFF) / 255.0f;
+                    litR = baseR * (0.75f + 0.25f * diff);
+                    litG = baseG * (0.75f + 0.25f * diff);
+                    litB = baseB * (0.75f + 0.25f * diff);
+                } else if (isWiper) {
+                    // Matte dark metallic wiper arms
+                    litR = 0.18f + 0.06f * diff;
+                    litG = 0.18f + 0.06f * diff;
+                    litB = 0.18f + 0.06f * diff;
+                }
+
+                uint32_t lr = (uint32_t)(litR * 255.0f); if (lr > 255) lr = 255;
+                uint32_t lg = (uint32_t)(litG * 255.0f); if (lg > 255) lg = 255;
+                uint32_t lb = (uint32_t)(litB * 255.0f); if (lb > 255) lb = 255;
+                tv[k].color = 0xFF000000 | (lr << 16) | (lg << 8) | lb;
+            }
+            THRASH_drawtri(&tv[0], &tv[1], &tv[2]);
+        }
+    }
+
+    // Restore 2D matrix state (virtual 640x480 screen)
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+
+    // Restore 2D render state
+    THRASH_settexture(NULL);
+    glDepthMask(GL_TRUE);
+    THRASH_setstate(THRASH_STATE_DEPTHBUFFER, 0);
+    THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_NONE);
+    THRASH_setstate(THRASH_STATE_CULL, THRASH_CULL_NONE);
+
+    // Helper lambdas for drawing circles and rings
+    auto DrawSolidCircle = [](float cx, float cy, float r, uint32_t color, int segments) {
+        THRASHVERTEX cv[3];
+        cv[0].x = cx; cv[0].y = cy; cv[0].z = 0.5f; cv[0].w = 1.0f;
+        cv[0].color = color; cv[0].specular = 0; cv[0].u = 0; cv[0].v = 0;
+        for (int i = 0; i < segments; ++i) {
+            float a0 = (float)i * 2.0f * (float)M_PI / (float)segments;
+            float a1 = (float)(i + 1) * 2.0f * (float)M_PI / (float)segments;
+            cv[1].x = cx + cosf(a0) * r; cv[1].y = cy + sinf(a0) * r; cv[1].z = 0.5f; cv[1].w = 1.0f;
+            cv[1].color = color; cv[1].specular = 0; cv[1].u = 0; cv[1].v = 0;
+            cv[2].x = cx + cosf(a1) * r; cv[2].y = cy + sinf(a1) * r; cv[2].z = 0.5f; cv[2].w = 1.0f;
+            cv[2].color = color; cv[2].specular = 0; cv[2].u = 0; cv[2].v = 0;
+            THRASH_drawtri(&cv[0], &cv[1], &cv[2]);
+        }
+    };
+
+    auto DrawRing = [](float cx, float cy, float rIn, float rOut, uint32_t color, int segments) {
+        THRASHVERTEX qv[4];
+        for (int i = 0; i < segments; ++i) {
+            float a0 = (float)i * 2.0f * (float)M_PI / (float)segments;
+            float a1 = (float)(i + 1) * 2.0f * (float)M_PI / (float)segments;
+            float c0 = cosf(a0), s0 = sinf(a0);
+            float c1 = cosf(a1), s1 = sinf(a1);
+            qv[0].x = cx + c0 * rIn;  qv[0].y = cy + s0 * rIn;  qv[0].z = 0.5f; qv[0].w = 1.0f; qv[0].color = color; qv[0].specular = 0; qv[0].u = 0; qv[0].v = 0;
+            qv[1].x = cx + c0 * rOut; qv[1].y = cy + s0 * rOut; qv[1].z = 0.5f; qv[1].w = 1.0f; qv[1].color = color; qv[1].specular = 0; qv[1].u = 0; qv[1].v = 0;
+            qv[2].x = cx + c1 * rOut; qv[2].y = cy + s1 * rOut; qv[2].z = 0.5f; qv[2].w = 1.0f; qv[2].color = color; qv[2].specular = 0; qv[2].u = 0; qv[2].v = 0;
+            qv[3].x = cx + c1 * rIn;  qv[3].y = cy + s1 * rIn;  qv[3].z = 0.5f; qv[3].w = 1.0f; qv[3].color = color; qv[3].specular = 0; qv[3].u = 0; qv[3].v = 0;
+            THRASH_drawquad(&qv[0], &qv[1], &qv[2], &qv[3]);
+        }
+    };
+
+    // 1. Render Porsche 993 cashmere beige interior dashboard structure
+    float bobX = headBobX * 20.0f;
+    float bobY = headBobY * 20.0f;
+
+    // Left door inner panel
+    THRASHVERTEX dp[4];
+    dp[0].x = 0.0f;  dp[0].y = 358.0f + bobY; dp[0].z = 0.5f; dp[0].w = 1.0f; dp[0].color = 0xFF6A4728; dp[0].specular = 0; dp[0].u = 0; dp[0].v = 0;
+    dp[1].x = 88.0f + bobX; dp[1].y = 358.0f + bobY; dp[1].z = 0.5f; dp[1].w = 1.0f; dp[1].color = 0xFF7D5836; dp[1].specular = 0; dp[1].u = 0; dp[1].v = 0;
+    dp[2].x = 88.0f + bobX; dp[2].y = 480.0f; dp[2].z = 0.5f; dp[2].w = 1.0f; dp[2].color = 0xFF634123; dp[2].specular = 0; dp[2].u = 0; dp[2].v = 0;
+    dp[3].x = 0.0f;  dp[3].y = 480.0f;        dp[3].z = 0.5f; dp[3].w = 1.0f; dp[3].color = 0xFF54341A; dp[3].specular = 0; dp[3].u = 0; dp[3].v = 0;
+    THRASH_drawquad(&dp[0], &dp[1], &dp[2], &dp[3]);
+
+    // A-pillar on left side
+    THRASHVERTEX ap[4];
+    ap[0].x = 0.0f;  ap[0].y = 0.0f;   ap[0].z = 0.5f; ap[0].w = 1.0f; ap[0].color = 0xFF583B22; ap[0].specular = 0; ap[0].u = 0; ap[0].v = 0;
+    ap[1].x = 18.0f; ap[1].y = 0.0f;   ap[1].z = 0.5f; ap[1].w = 1.0f; ap[1].color = 0xFF7A5636; ap[1].specular = 0; ap[1].u = 0; ap[1].v = 0;
+    ap[2].x = 88.0f + bobX; ap[2].y = 360.0f + bobY; ap[2].z = 0.5f; ap[2].w = 1.0f; ap[2].color = 0xFF825D3B; ap[2].specular = 0; ap[2].u = 0; ap[2].v = 0;
+    ap[3].x = 0.0f;  ap[3].y = 360.0f + bobY; ap[3].z = 0.5f; ap[3].w = 1.0f; ap[3].color = 0xFF583B22; ap[3].specular = 0; ap[3].u = 0; ap[3].v = 0;
+    THRASH_drawquad(&ap[0], &ap[1], &ap[2], &ap[3]);
+
+    // Lower dashboard leather apron (from cowl bottom down to screen edge)
+    THRASHVERTEX db[4];
+    db[0].x = 0.0f;   db[0].y = 360.0f + bobY; ap[0].z = 0.5f; db[0].w = 1.0f; db[0].color = 0xFF8C6641; db[0].specular = 0; db[0].u = 0; db[0].v = 0;
+    db[1].x = 640.0f; db[1].y = 345.0f + bobY; ap[1].z = 0.5f; db[1].w = 1.0f; db[1].color = 0xFF9E7750; db[1].specular = 0; db[1].u = 0; db[1].v = 0;
+    db[2].x = 640.0f; db[2].y = 480.0f;        ap[2].z = 0.5f; db[2].w = 1.0f; db[2].color = 0xFF7A5432; db[2].specular = 0; db[2].u = 0; db[2].v = 0;
+    db[3].x = 0.0f;   db[3].y = 480.0f;        ap[3].z = 0.5f; db[3].w = 1.0f; db[3].color = 0xFF6D4828; db[3].specular = 0; db[3].u = 0; db[3].v = 0;
+    THRASH_drawquad(&db[0], &db[1], &db[2], &db[3]);
+
+    // Upper dashboard cowl: curves over the 5 dials
+    const int cowlSegs = 16;
+    float cowlX[17];
+    float cowlY[17];
+    for (int i = 0; i <= cowlSegs; ++i) {
+        float t = (float)i / (float)cowlSegs;
+        if (t < 0.15f) {
+            // Transition from left pillar to cluster hood
+            float u = t / 0.15f;
+            cowlX[i] = 70.0f + u * 125.0f + bobX;
+            cowlY[i] = 360.0f - u * 72.0f + bobY;
+        } else if (t < 0.80f) {
+            // Instrument binnacle arch
+            float u = (t - 0.15f) / 0.65f;
+            float archAngle = (1.0f - u) * (float)M_PI;
+            cowlX[i] = 195.0f + u * 290.0f + bobX;
+            cowlY[i] = 288.0f - sinf(archAngle) * 15.0f + bobY;
+        } else {
+            // Step down to passenger dash ledge
+            float u = (t - 0.80f) / 0.20f;
+            cowlX[i] = 485.0f + u * 155.0f + bobX;
+            cowlY[i] = 288.0f + u * 24.0f + bobY;
+        }
+    }
+
+    for (int i = 0; i < cowlSegs; ++i) {
+        THRASHVERTEX cvq[4];
+        cvq[0].x = cowlX[i];     cvq[0].y = cowlY[i];     cvq[0].z = 0.5f; cvq[0].w = 1.0f; cvq[0].color = 0xFFB38D66; cvq[0].specular = 0; cvq[0].u = 0; cvq[0].v = 0;
+        cvq[1].x = cowlX[i+1];   cvq[1].y = cowlY[i+1];   cvq[1].z = 0.5f; cvq[1].w = 1.0f; cvq[1].color = 0xFFB38D66; cvq[1].specular = 0; cvq[1].u = 0; cvq[1].v = 0;
+        cvq[2].x = cowlX[i+1];   cvq[2].y = cowlY[i+1] + 80.0f; cvq[2].z = 0.5f; cvq[2].w = 1.0f; cvq[2].color = 0xFF8A6540; cvq[2].specular = 0; cvq[2].u = 0; cvq[2].v = 0;
+        cvq[3].x = cowlX[i];     cvq[3].y = cowlY[i] + 80.0f;   cvq[3].z = 0.5f; cvq[3].w = 1.0f; cvq[3].color = 0xFF8A6540; cvq[3].specular = 0; cvq[3].u = 0; cvq[3].v = 0;
+        THRASH_drawquad(&cvq[0], &cvq[1], &cvq[2], &cvq[3]);
+
+        // Highlight line along cowl top ridge
+        THRASHVERTEX hlv[2];
+        hlv[0].x = cowlX[i];   hlv[0].y = cowlY[i];   hlv[0].z = 0.5f; hlv[0].w = 1.0f; hlv[0].color = 0xFFC9A47D; hlv[0].specular = 0; hlv[0].u = 0; hlv[0].v = 0;
+        hlv[1].x = cowlX[i+1]; hlv[1].y = cowlY[i+1]; hlv[1].z = 0.5f; hlv[1].w = 1.0f; hlv[1].color = 0xFFC9A47D; hlv[1].specular = 0; hlv[1].u = 0; hlv[1].v = 0;
+        THRASH_drawline(&hlv[0], &hlv[1]);
+    }
+
+    // Recessed dark matte instrument panel housing the 5 dials (arched to match dials)
+    DrawSolidCircle(224.0f + bobX, 346.0f + bobY, 23.0f, 0xFF141312, 20);
+    DrawSolidCircle(268.0f + bobX, 338.0f + bobY, 28.0f, 0xFF141312, 20);
+    DrawSolidCircle(328.0f + bobX, 326.0f + bobY, 36.0f, 0xFF141312, 20);
+    DrawSolidCircle(390.0f + bobX, 336.0f + bobY, 30.0f, 0xFF141312, 20);
+    DrawSolidCircle(440.0f + bobX, 348.0f + bobY, 24.0f, 0xFF141312, 20);
+
+    THRASHVERTEX pan[4];
+    pan[0].x = 224.0f + bobX; pan[0].y = 295.0f + bobY; pan[0].z = 0.5f; pan[0].w = 1.0f; pan[0].color = 0xFF141312; pan[0].specular = 0; pan[0].u = 0; pan[0].v = 0;
+    pan[1].x = 440.0f + bobX; pan[1].y = 295.0f + bobY; pan[1].z = 0.5f; pan[1].w = 1.0f; pan[1].color = 0xFF141312; pan[1].specular = 0; pan[1].u = 0; pan[1].v = 0;
+    pan[2].x = 450.0f + bobX; pan[2].y = 372.0f + bobY; pan[2].z = 0.5f; pan[2].w = 1.0f; pan[2].color = 0xFF1E1D1B; pan[2].specular = 0; pan[2].u = 0; pan[2].v = 0;
+    pan[3].x = 214.0f + bobX; pan[3].y = 372.0f + bobY; pan[3].z = 0.5f; pan[3].w = 1.0f; pan[3].color = 0xFF1E1D1B; pan[3].specular = 0; pan[3].u = 0; pan[3].v = 0;
+    THRASH_drawquad(&pan[0], &pan[1], &pan[2], &pan[3]);
+
+    // 2. Render 5 authentic dashboard instrument dials aligned with vid_100s.png
+    struct DialInfo {
+        float cx, cy, r;
+        float norm; // 0..1
+        bool hasNeedle;
+        bool isTach;
+    };
+    DialInfo dials[5] = {
+        { 224.0f + bobX, 346.0f + bobY, 18.0f, 0.45f, true, false },
+        { 268.0f + bobX, 338.0f + bobY, 24.0f, 0.55f, true, false },
+        { 328.0f + bobX, 326.0f + bobY, 32.0f, std::max(0.0f, std::min(1.0f, rpm / 8000.0f)), true, true },
+        { 390.0f + bobX, 336.0f + bobY, 26.0f, std::max(0.0f, std::min(1.0f, speedKmh / 300.0f)), true, false },
+        { 440.0f + bobX, 348.0f + bobY, 19.0f, 0.50f, true, false }
+    };
+
+    for (int d = 0; d < 5; ++d) {
+        float dcx = dials[d].cx;
+        float dcy = dials[d].cy;
+        float dr = dials[d].r;
+
+        // Outer dark bezel
+        DrawSolidCircle(dcx, dcy, dr + 2.5f, 0xFF141414, 24);
+        DrawRing(dcx, dcy, dr + 1.5f, dr + 2.5f, 0xFF353535, 24);
+
+        // Cream dial face (matching video_20.png / vid_100s.png)
+        DrawSolidCircle(dcx, dcy, dr, 0xFFF2ECE0, 24);
+
+        // Inner shadow rim
+        DrawRing(dcx, dcy, dr - 1.5f, dr, 0xFFD8D0C2, 24);
+
+        // Tick marks
+        for (int tk = 0; tk < 12; ++tk) {
+            float ta = (float)tk * 2.0f * (float)M_PI / 12.0f;
+            float tLen = (tk % 3 == 0) ? (dr * 0.28f) : (dr * 0.16f);
+            float x0 = dcx + cosf(ta) * (dr - tLen);
+            float y0 = dcy + sinf(ta) * (dr - tLen);
+            float x1 = dcx + cosf(ta) * (dr - 2.0f);
+            float y1 = dcy + sinf(ta) * (dr - 2.0f);
+            THRASHVERTEX lv[2];
+            lv[0].x = x0; lv[0].y = y0; lv[0].z = 0.5f; lv[0].w = 1.0f; lv[0].color = 0xFF222222; lv[0].specular = 0; lv[0].u = 0; lv[0].v = 0;
+            lv[1].x = x1; lv[1].y = y1; lv[1].z = 0.5f; lv[1].w = 1.0f; lv[1].color = 0xFF222222; lv[1].specular = 0; lv[1].u = 0; lv[1].v = 0;
+            THRASH_drawline(&lv[0], &lv[1]);
+        }
+
+        // Redline arc on tachometer (from 6.8k to 8.0k RPM)
+        if (dials[d].isTach) {
+            for (int rtk = 0; rtk < 4; ++rtk) {
+                float rNorm = 0.85f + (float)rtk * 0.05f;
+                float ra = (135.0f - rNorm * 270.0f) * (float)M_PI / 180.0f;
+                float x0 = dcx + cosf(ra) * (dr * 0.72f);
+                float y0 = dcy - sinf(ra) * (dr * 0.72f);
+                float x1 = dcx + cosf(ra) * (dr - 2.0f);
+                float y1 = dcy - sinf(ra) * (dr - 2.0f);
+                THRASHVERTEX rlv[2];
+                rlv[0].x = x0; rlv[0].y = y0; rlv[0].z = 0.5f; rlv[0].w = 1.0f; rlv[0].color = 0xFFD81010; rlv[0].specular = 0; rlv[0].u = 0; rlv[0].v = 0;
+                rlv[1].x = x1; rlv[1].y = y1; rlv[1].z = 0.5f; rlv[1].w = 1.0f; rlv[1].color = 0xFFD81010; rlv[1].specular = 0; rlv[1].u = 0; rlv[1].v = 0;
+                THRASH_drawline(&rlv[0], &rlv[1]);
+            }
+
+            // Digital odometer box at bottom of tachometer
+            THRASHVERTEX odo[4];
+            odo[0].x = dcx - 11.0f; odo[0].y = dcy + 10.0f; odo[0].z = 0.5f; odo[0].w = 1.0f; odo[0].color = 0xFF141414; odo[0].specular = 0; odo[0].u = 0; odo[0].v = 0;
+            odo[1].x = dcx + 11.0f; odo[1].y = dcy + 10.0f; odo[1].z = 0.5f; odo[1].w = 1.0f; odo[1].color = 0xFF141414; odo[1].specular = 0; odo[1].u = 0; odo[1].v = 0;
+            odo[2].x = dcx + 11.0f; odo[2].y = dcy + 18.0f; odo[2].z = 0.5f; odo[2].w = 1.0f; odo[2].color = 0xFF141414; odo[2].specular = 0; odo[2].u = 0; odo[2].v = 0;
+            odo[3].x = dcx - 11.0f; odo[3].y = dcy + 18.0f; odo[3].z = 0.5f; odo[3].w = 1.0f; odo[3].color = 0xFF141414; odo[3].specular = 0; odo[3].u = 0; odo[3].v = 0;
+            THRASH_drawquad(&odo[0], &odo[1], &odo[2], &odo[3]);
+        }
+
+        // Dynamic needle
+        if (dials[d].hasNeedle) {
+            float deg = 135.0f - dials[d].norm * 270.0f;
+            float rad = deg * (float)M_PI / 180.0f;
+            float ca = cosf(rad);
+            float sa = sinf(rad);
+            float nLen = dr * 0.82f;
+            float nTipX = dcx + ca * nLen;
+            float nTipY = dcy - sa * nLen;
+            float pX = -sa * 1.5f;
+            float pY = -ca * 1.5f;
+
+            THRASHVERTEX ntri[3];
+            ntri[0].x = dcx - pX; ntri[0].y = dcy - pY; ntri[0].z = 0.5f; ntri[0].w = 1.0f;
+            ntri[0].color = 0xFF181818; ntri[0].specular = 0; ntri[0].u = 0; ntri[0].v = 0;
+            ntri[1].x = dcx + pX; ntri[1].y = dcy + pY; ntri[1].z = 0.5f; ntri[1].w = 1.0f;
+            ntri[1].color = 0xFF181818; ntri[1].specular = 0; ntri[1].u = 0; ntri[1].v = 0;
+            ntri[2].x = nTipX; ntri[2].y = nTipY; ntri[2].z = 0.5f; ntri[2].w = 1.0f;
+            ntri[2].color = 0xFF222222; ntri[2].specular = 0; ntri[2].u = 0; ntri[2].v = 0;
+            THRASH_drawtri(&ntri[0], &ntri[1], &ntri[2]);
+
+            // Silver hub cap
+            DrawSolidCircle(dcx, dcy, 3.5f, 0xFFB0B0B0, 12);
+            DrawSolidCircle(dcx, dcy, 2.0f, 0xFF333333, 12);
+        }
+    }
+
+    // 3. Render authentic 4-spoke Porsche steering wheel (matching vid_100s.png)
+    struct Point2D { float x, y; };
+    float wcx = 320.0f + headBobX * 25.0f;
+    float wcy = 470.0f + headBobY * 25.0f;
+    float wRot = -steerAngle * 1.60f;
+    float cRot = cosf(wRot);
+    float sRot = sinf(wRot);
+
+    auto RotatePoint = [&](float px, float py) -> Point2D {
+        float dx = px - wcx;
+        float dy = py - wcy;
+        return Point2D{ wcx + dx * cRot - dy * sRot,
+                        wcy + dx * sRot + dy * cRot };
+    };
+
+    // 4 Spokes: Left, Right, Bottom-Left, Bottom-Right
+    struct SpokeDef {
+        float aCenter; // angle in degrees
+        float wInner;  // width at hub
+        float wOuter;  // width at rim
+    };
+    SpokeDef spokes[4] = {
+        { 180.0f, 24.0f, 28.0f }, // Left spoke
+        {   0.0f, 24.0f, 28.0f }, // Right spoke
+        { 240.0f, 18.0f, 22.0f }, // Bottom-left spoke
+        { 300.0f, 18.0f, 22.0f }  // Bottom-right spoke
+    };
+
+    for (int s = 0; s < 4; ++s) {
+        float angRad = spokes[s].aCenter * (float)M_PI / 180.0f;
+        float cosA = cosf(angRad), sinA = sinf(angRad);
+        float perpX = -sinA, perpY = cosA;
+
+        float r0 = 26.0f; // from hub edge
+        float r1 = 106.0f; // to rim edge
+        float hw0 = spokes[s].wInner * 0.5f;
+        float hw1 = spokes[s].wOuter * 0.5f;
+
+        Point2D p0 = RotatePoint(wcx + cosA * r0 - perpX * hw0, wcy + sinA * r0 - perpY * hw0);
+        Point2D p1 = RotatePoint(wcx + cosA * r0 + perpX * hw0, wcy + sinA * r0 + perpY * hw0);
+        Point2D p2 = RotatePoint(wcx + cosA * r1 + perpX * hw1, wcy + sinA * r1 + perpY * hw1);
+        Point2D p3 = RotatePoint(wcx + cosA * r1 - perpX * hw1, wcy + sinA * r1 - perpY * hw1);
+
+        THRASHVERTEX spv[4];
+        spv[0].x = p0.x; spv[0].y = p0.y; spv[0].z = 0.5f; spv[0].w = 1.0f; spv[0].color = 0xFF9E7C57; spv[0].specular = 0; spv[0].u = 0; spv[0].v = 0;
+        spv[1].x = p1.x; spv[1].y = p1.y; spv[1].z = 0.5f; spv[1].w = 1.0f; spv[1].color = 0xFFC29D76; spv[1].specular = 0; spv[1].u = 0; spv[1].v = 0;
+        spv[2].x = p2.x; spv[2].y = p2.y; spv[2].z = 0.5f; spv[2].w = 1.0f; spv[2].color = 0xFFC29D76; spv[2].specular = 0; spv[2].u = 0; spv[2].v = 0;
+        spv[3].x = p3.x; spv[3].y = p3.y; spv[3].z = 0.5f; spv[3].w = 1.0f; spv[3].color = 0xFF9E7C57; spv[3].specular = 0; spv[3].u = 0; spv[3].v = 0;
+        THRASH_drawquad(&spv[0], &spv[1], &spv[2], &spv[3]);
+    }
+
+    // Outer rim (annulus with outer radius 124, inner radius 104, leather shading)
+    float rIn = 104.0f;
+    float rOut = 124.0f;
+    const int rimSegs = 48;
+    for (int i = 0; i < rimSegs; ++i) {
+        float a0 = (float)i * 2.0f * (float)M_PI / (float)rimSegs;
+        float a1 = (float)(i + 1) * 2.0f * (float)M_PI / (float)rimSegs;
+
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+
+        Point2D p0 = RotatePoint(wcx + c0 * rIn,  wcy + s0 * rIn);
+        Point2D p1 = RotatePoint(wcx + c0 * rOut, wcy + s0 * rOut);
+        Point2D p2 = RotatePoint(wcx + c1 * rOut, wcy + s1 * rOut);
+        Point2D p3 = RotatePoint(wcx + c1 * rIn,  wcy + s1 * rIn);
+
+        // Gradient lighting across rim
+        float lightFactor = (s0 * 0.4f) + (c0 * 0.15f);
+        uint32_t rCol = (lightFactor > 0.0f) ? 0xFFC9A279 : 0xFFA5805B;
+
+        THRASHVERTEX rv[4];
+        rv[0].x = p0.x; rv[0].y = p0.y; rv[0].z = 0.5f; rv[0].w = 1.0f; rv[0].color = 0xFF876341; rv[0].specular = 0; rv[0].u = 0; rv[0].v = 0;
+        rv[1].x = p1.x; rv[1].y = p1.y; rv[1].z = 0.5f; rv[1].w = 1.0f; rv[1].color = rCol;       rv[1].specular = 0; rv[1].u = 0; rv[1].v = 0;
+        rv[2].x = p2.x; rv[2].y = p2.y; rv[2].z = 0.5f; rv[2].w = 1.0f; rv[2].color = rCol;       rv[2].specular = 0; rv[2].u = 0; rv[2].v = 0;
+        rv[3].x = p3.x; rv[3].y = p3.y; rv[3].z = 0.5f; rv[3].w = 1.0f; rv[3].color = 0xFF876341; rv[3].specular = 0; rv[3].u = 0; rv[3].v = 0;
+        THRASH_drawquad(&rv[0], &rv[1], &rv[2], &rv[3]);
+    }
+
+    // Center hub: trapezoid with beveled border
+    Point2D h0 = RotatePoint(wcx - 24.0f, wcy - 22.0f);
+    Point2D h1 = RotatePoint(wcx + 24.0f, wcy - 22.0f);
+    Point2D h2 = RotatePoint(wcx + 29.0f, wcy + 24.0f);
+    Point2D h3 = RotatePoint(wcx - 29.0f, wcy + 24.0f);
+
+    THRASHVERTEX hv[4];
+    hv[0].x = h0.x; hv[0].y = h0.y; hv[0].z = 0.5f; hv[0].w = 1.0f; hv[0].color = 0xFFB08C65; hv[0].specular = 0; hv[0].u = 0; hv[0].v = 0;
+    hv[1].x = h1.x; hv[1].y = h1.y; hv[1].z = 0.5f; hv[1].w = 1.0f; hv[1].color = 0xFFBF9B74; hv[1].specular = 0; hv[1].u = 0; hv[1].v = 0;
+    hv[2].x = h2.x; hv[2].y = h2.y; hv[2].z = 0.5f; hv[2].w = 1.0f; hv[2].color = 0xFFA07B55; hv[2].specular = 0; hv[2].u = 0; hv[2].v = 0;
+    hv[3].x = h3.x; hv[3].y = h3.y; hv[3].z = 0.5f; hv[3].w = 1.0f; hv[3].color = 0xFF906D48; hv[3].specular = 0; hv[3].u = 0; hv[3].v = 0;
+    THRASH_drawquad(&hv[0], &hv[1], &hv[2], &hv[3]);
+
+    // Embossed gold & black Porsche crest on center hub
+    Point2D cr0 = RotatePoint(wcx - 8.0f, wcy - 10.0f);
+    Point2D cr1 = RotatePoint(wcx + 8.0f, wcy - 10.0f);
+    Point2D cr2 = RotatePoint(wcx + 7.0f, wcy + 4.0f);
+    Point2D cr3 = RotatePoint(wcx - 7.0f, wcy + 4.0f);
+    Point2D crTip = RotatePoint(wcx, wcy + 12.0f);
+
+    THRASHVERTEX crv[4];
+    crv[0].x = cr0.x; crv[0].y = cr0.y; crv[0].z = 0.5f; crv[0].w = 1.0f; crv[0].color = 0xFFB89030; crv[0].specular = 0; crv[0].u = 0; crv[0].v = 0;
+    crv[1].x = cr1.x; crv[1].y = cr1.y; crv[1].z = 0.5f; crv[1].w = 1.0f; crv[1].color = 0xFFD8B045; crv[1].specular = 0; crv[1].u = 0; crv[1].v = 0;
+    crv[2].x = cr2.x; crv[2].y = cr2.y; crv[2].z = 0.5f; crv[2].w = 1.0f; crv[2].color = 0xFF8A6818; crv[2].specular = 0; crv[2].u = 0; crv[2].v = 0;
+    crv[3].x = cr3.x; crv[3].y = cr3.y; crv[3].z = 0.5f; crv[3].w = 1.0f; crv[3].color = 0xFF8A6818; crv[3].specular = 0; crv[3].u = 0; crv[3].v = 0;
+    THRASH_drawquad(&crv[0], &crv[1], &crv[2], &crv[3]);
+
+    THRASHVERTEX crt[3];
+    crt[0].x = cr3.x; crt[0].y = cr3.y; crt[0].z = 0.5f; crt[0].w = 1.0f; crt[0].color = 0xFF8A6818; crt[0].specular = 0; crt[0].u = 0; crt[0].v = 0;
+    crt[1].x = cr2.x; crt[1].y = cr2.y; crt[1].z = 0.5f; crt[1].w = 1.0f; crt[1].color = 0xFF8A6818; crt[1].specular = 0; crt[1].u = 0; crt[1].v = 0;
+    crt[2].x = crTip.x; crt[2].y = crTip.y; crt[2].z = 0.5f; crt[2].w = 1.0f; crt[2].color = 0xFF654A10; crt[2].specular = 0; crt[2].u = 0; crt[2].v = 0;
+    THRASH_drawtri(&crt[0], &crt[1], &crt[2]);
+}
+
+void FEGarage3D_RenderCar3D(float x, float y, float z,
+                            float yaw, float pitch, float roll,
+                            float steerAngle, float wheelRot,
+                            uint32_t bodyColor, int brakeLights,
+                            const char *licensePlate, float shadowAlpha)
+{
+    (void)licensePlate;
+    if (s_carMeshes.empty()) return;
+
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    glRotatef(yaw * 180.0f / (float)M_PI, 0.0f, 1.0f, 0.0f);
+    glRotatef(pitch * 180.0f / (float)M_PI, 1.0f, 0.0f, 0.0f);
+    glRotatef(roll * 180.0f / (float)M_PI, 0.0f, 0.0f, 1.0f);
+
+    // 1. Car Contact Shadow on Ground
+    if (s_carShadowTex && shadowAlpha > 0.01f) {
+        THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_DEFAULT);
+        THRASH_settexture(s_carShadowTex);
+        THRASH_setstate(THRASH_STATE_TEXTURECLAMP, 1);
+        glDepthMask(GL_FALSE);
+
+        float sx = 1.05f, sz = 2.15f;
+        float sy = 0.015f;
+        uint32_t a = (uint32_t)(std::min(1.0f, shadowAlpha) * 220.0f);
+        uint32_t col = (a << 24) | 0xFFFFFF;
+
+        THRASHVERTEX sv[4];
+        sv[0].x = -sx; sv[0].y = sy; sv[0].z = -sz; sv[0].w = 1.0f; sv[0].color = col; sv[0].specular = 0; sv[0].u = 0.0f; sv[0].v = 0.0f;
+        sv[1].x =  sx; sv[1].y = sy; sv[1].z = -sz; sv[1].w = 1.0f; sv[1].color = col; sv[1].specular = 0; sv[1].u = 1.0f; sv[1].v = 0.0f;
+        sv[2].x =  sx; sv[2].y = sy; sv[2].z =  sz; sv[2].w = 1.0f; sv[2].color = col; sv[2].specular = 0; sv[2].u = 1.0f; sv[2].v = 1.0f;
+        sv[3].x = -sx; sv[3].y = sy; sv[3].z =  sz; sv[3].w = 1.0f; sv[3].color = col; sv[3].specular = 0; sv[3].u = 0.0f; sv[3].v = 1.0f;
+        THRASH_drawquad(&sv[0], &sv[1], &sv[2], &sv[3]);
+        glDepthMask(GL_TRUE);
+    }
+
+    // 2. Opaque Car Meshes
+    THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_NONE);
+    THRASH_setstate(THRASH_STATE_TEXTURECLAMP, 1);
+    glDepthMask(GL_TRUE);
+    THRASHTEXTURE *boundCarTex = (THRASHTEXTURE*)-1;
+
+    float cr = ((bodyColor >> 16) & 0xFF) / 255.0f;
+    float cg = ((bodyColor >> 8) & 0xFF) / 255.0f;
+    float cb = (bodyColor & 0xFF) / 255.0f;
+
+    Vec3 lightDir = Normalize(Vec3(0.08f, 0.92f, -0.38f));
+    float ambR = 0.42f, ambG = 0.42f, ambB = 0.45f;
+    float dirR = 0.65f, dirG = 0.65f, dirB = 0.60f;
+
+    float cosSteer = cosf(steerAngle);
+    float sinSteer = sinf(steerAngle);
+    float cosRot = cosf(wheelRot);
+    float sinRot = sinf(wheelRot);
+
+    for (const auto &mesh : s_carMeshes) {
+        if (mesh.verts.empty() || mesh.tris.empty() || !IsActiveCarMesh(mesh.name)) continue;
+        if (mesh.name == "TrunkIn" || mesh.name == "HoodIn" || mesh.name == "InteriorDoorInGlass" ||
+            mesh.name == "Interior" || mesh.name == "DecalInterior" || mesh.name == "InteriorRoof" || mesh.name == "InteriorRoof1") continue;
+
+        bool isFrontWheel = (mesh.name == "WheelFront" || mesh.name == "WheelFront1");
+        bool isRearWheel = (mesh.name == "WheelRear" || mesh.name == "WheelRear1");
+
+        for (const auto &tri : mesh.tris) {
+            int mat = tri.mat;
+            bool isPaint = (mat == 4 || mat == 15 || mesh.name == "SunRoof");
+            bool isGlass = (!isPaint && (mesh.name == "DoorWindow" || mat == 31 || mat == 37 || mat == 38 || mat == 39));
+            if (isGlass) continue;
+
+            if (tri.v[0] >= (int)mesh.verts.size() ||
+                tri.v[1] >= (int)mesh.verts.size() ||
+                tri.v[2] >= (int)mesh.verts.size()) continue;
+
+            THRASHTEXTURE *targetTex = nullptr;
+            if (isPaint) {
+                targetTex = nullptr;
+            } else if (mat == 32 || mat == 33 || mat == 34 || mat == 29) {
+                targetTex = s_carExtIntTex;
+            } else if (mat == 21 || mat == 22 || mat == 23 || mat == 24 || mat == 25 || mat == 27 || mat == 30) {
+                targetTex = s_carInteriorTex;
+            } else {
+                targetTex = s_carExteriorTex;
+            }
+
+            if (targetTex != boundCarTex) {
+                THRASH_settexture(targetTex);
+                boundCarTex = targetTex;
+            }
+
+            THRASHVERTEX tv[3];
+            for (int k = 0; k < 3; ++k) {
+                int vIdx = tri.v[k];
+                Vec3 p = mesh.verts[vIdx];
+                Vec3 vn = (vIdx < (int)mesh.normals.size()) ? mesh.normals[vIdx] : tri.normal;
+
+                if (isFrontWheel) {
+                    float rx = p.x;
+                    float ry = p.y;
+                    float rz = p.z;
+                    float y1 = ry * cosRot - rz * sinRot;
+                    float z1 = ry * sinRot + rz * cosRot;
+                    float x2 = rx * cosSteer + z1 * sinSteer;
+                    float z2 = -rx * sinSteer + z1 * cosSteer;
+                    p.x = x2 + mesh.centerOffset.x;
+                    p.y = y1 + mesh.centerOffset.y;
+                    p.z = z2 + mesh.centerOffset.z;
+                } else if (isRearWheel) {
+                    float rx = p.x;
+                    float ry = p.y;
+                    float rz = p.z;
+                    float y1 = ry * cosRot - rz * sinRot;
+                    float z1 = ry * sinRot + rz * cosRot;
+                    p.x = rx + mesh.centerOffset.x;
+                    p.y = y1 + mesh.centerOffset.y;
+                    p.z = z1 + mesh.centerOffset.z;
+                } else if (mesh.hasRT) {
+                    if (mesh.isIdentRT) {
+                        p.x += mesh.centerOffset.x;
+                        p.y += mesh.centerOffset.y;
+                        p.z += mesh.centerOffset.z;
+                    } else {
+                        float px = p.x * mesh.rtMat[0] + p.y * mesh.rtMat[4] + p.z * mesh.rtMat[8]  + mesh.centerOffset.x;
+                        float py = p.x * mesh.rtMat[1] + p.y * mesh.rtMat[5] + p.z * mesh.rtMat[9]  + mesh.centerOffset.y;
+                        float pz = p.x * mesh.rtMat[2] + p.y * mesh.rtMat[6] + p.z * mesh.rtMat[10] + mesh.centerOffset.z;
+                        p = Vec3(px, py, pz);
+                    }
+                }
+
+                tv[k].x = p.x;
+                tv[k].y = p.y;
+                tv[k].z = p.z;
+                tv[k].w = 1.0f;
+                if (tri.uv[k] < (int)mesh.uvs.size()) {
+                    tv[k].u = mesh.uvs[tri.uv[k]].u;
+                    tv[k].v = mesh.uvs[tri.uv[k]].v;
+                } else {
+                    tv[k].u = 0.0f;
+                    tv[k].v = 0.0f;
+                }
+                tv[k].specular = 0;
+
+                float diff = Dot(vn, lightDir);
+                if (diff < 0.0f) diff = 0.0f;
+                float litR = ambR + dirR * (diff * 1.5f);
+                float litG = ambG + dirG * (diff * 1.5f);
+                float litB = ambB + dirB * (diff * 1.5f);
+
+                bool isBrakeLight = (brakeLights && (mesh.name == "LightRear" || (mat == 29 && p.z > 1.4f && p.y > 0.4f)));
+                bool isHeadLight  = (s_headlightsMode && (mesh.name == "Light1" || (mat == 9 && p.z < -1.5f)));
+
+                if (isBrakeLight) {
+                    tv[k].color = 0xFFFF1212; // Vivid illuminated red taillight
+                } else if (isHeadLight) {
+                    tv[k].color = 0xFFFFF8D8; // Illuminated xenon/halogen headlight beam
+                } else if (isPaint) {
+                    float spec = Dot(vn, Normalize(Vec3(lightDir.x, lightDir.y + 1.0f, lightDir.z)));
+                    if (spec > 0.0f) spec = powf(spec, 22.0f) * 0.42f; else spec = 0.0f;
+                    uint32_t lr = (uint32_t)((litR * cr + spec) * 255.0f); if (lr > 255) lr = 255;
+                    uint32_t lg = (uint32_t)((litG * cg + spec) * 255.0f); if (lg > 255) lg = 255;
+                    uint32_t lb = (uint32_t)((litB * cb + spec) * 255.0f); if (lb > 255) lb = 255;
+                    tv[k].color = 0xFF000000 | (lr << 16) | (lg << 8) | lb;
+                } else {
+                    uint32_t lr = (uint32_t)(litR * 255.0f); if (lr > 255) lr = 255;
+                    uint32_t lg = (uint32_t)(litG * 255.0f); if (lg > 255) lg = 255;
+                    uint32_t lb = (uint32_t)(litB * 255.0f); if (lb > 255) lb = 255;
+                    tv[k].color = 0xFF000000 | (lr << 16) | (lg << 8) | lb;
+                }
+            }
+            THRASH_drawtri(&tv[0], &tv[1], &tv[2]);
+        }
+    }
+
+    // 3. Glass Pass
+    THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_DEFAULT);
+    glDepthMask(GL_FALSE);
+    THRASH_settexture(NULL);
+
+    for (const auto &mesh : s_carMeshes) {
+        if (mesh.verts.empty() || mesh.tris.empty() || !IsActiveCarMesh(mesh.name)) continue;
+        if (mesh.name == "TrunkIn" || mesh.name == "HoodIn" || mesh.name == "InteriorDoorInGlass") continue;
+        for (const auto &tri : mesh.tris) {
+            int mat = tri.mat;
+            bool isPaint = (mat == 4 || mat == 15 || mesh.name == "SunRoof");
+            bool isGlass = (!isPaint && (mesh.name == "DoorWindow" || mat == 31 || mat == 37 || mat == 38 || mat == 39));
+            if (!isGlass) continue;
+
+            if (tri.v[0] >= (int)mesh.verts.size() ||
+                tri.v[1] >= (int)mesh.verts.size() ||
+                tri.v[2] >= (int)mesh.verts.size()) continue;
+
+            THRASHVERTEX tv[3];
+            for (int k = 0; k < 3; ++k) {
+                int vIdx = tri.v[k];
+                Vec3 p = mesh.verts[vIdx];
+                if (mesh.hasRT) {
+                    if (mesh.isIdentRT) {
+                        p.x += mesh.centerOffset.x;
+                        p.y += mesh.centerOffset.y;
+                        p.z += mesh.centerOffset.z;
+                    } else {
+                        float px = p.x * mesh.rtMat[0] + p.y * mesh.rtMat[4] + p.z * mesh.rtMat[8]  + mesh.centerOffset.x;
+                        float py = p.x * mesh.rtMat[1] + p.y * mesh.rtMat[5] + p.z * mesh.rtMat[9]  + mesh.centerOffset.y;
+                        float pz = p.x * mesh.rtMat[2] + p.y * mesh.rtMat[6] + p.z * mesh.rtMat[10] + mesh.centerOffset.z;
+                        p = Vec3(px, py, pz);
+                    }
+                }
+                tv[k].x = p.x; tv[k].y = p.y; tv[k].z = p.z; tv[k].w = 1.0f;
+                tv[k].u = 0.0f; tv[k].v = 0.0f; tv[k].specular = 0;
+                tv[k].color = 0x8C182230;
+            }
+            THRASH_drawtri(&tv[0], &tv[1], &tv[2]);
+        }
+    }
+
+    glDepthMask(GL_TRUE);
+    THRASH_setstate(THRASH_STATE_ALPHA, THRASH_ALPHA_NONE);
+    glPopMatrix();
+}
+
 } // extern "C"
+

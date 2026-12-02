@@ -1,5 +1,5 @@
 ; Module: createw.c
-; Total Matched Functions: 44
+; Total Matched Functions: 35
 ; Target: Porsche.exe
 
 ; Function: CREATEW_sub_533cc0
@@ -202,59 +202,6 @@ _CREATEW_sub_533cc0:
   00533F0D:  90                    nop     
   00533F0E:  90                    nop     
   00533F0F:  90                    nop     
-
-; Function: WINDOW_create_window_mode
-; Address:  0x00533F10 - 0x00533F40 (48 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_create_window_mode:
-  00533F10:  a1 f8 ca 5d 00        mov     eax, dword ptr [0x5dcaf8]
-  00533F15:  8b 4c 24 10           mov     ecx, dword ptr [esp + 0x10]
-  00533F19:  8b 54 24 0c           mov     edx, dword ptr [esp + 0xc]
-  00533F1D:  50                    push    eax
-  00533F1E:  8b 44 24 0c           mov     eax, dword ptr [esp + 0xc]
-  00533F22:  51                    push    ecx
-  00533F23:  8b 4c 24 0c           mov     ecx, dword ptr [esp + 0xc]
-  00533F27:  52                    push    edx
-  00533F28:  50                    push    eax
-  00533F29:  51                    push    ecx
-  00533F2A:  e8 91 fd ff ff        call    0x533cc0
-  00533F2F:  83 c4 14              add     esp, 0x14
-  00533F32:  c3                    ret     
-  00533F33:  90                    nop     
-  00533F34:  90                    nop     
-  00533F35:  90                    nop     
-  00533F36:  90                    nop     
-  00533F37:  90                    nop     
-  00533F38:  90                    nop     
-  00533F39:  90                    nop     
-  00533F3A:  90                    nop     
-  00533F3B:  90                    nop     
-  00533F3C:  90                    nop     
-  00533F3D:  90                    nop     
-  00533F3E:  90                    nop     
-  00533F3F:  90                    nop     
-
-; Function: WINDOW_create_window_default
-; Address:  0x00533F40 - 0x00533F60 (32 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_create_window_default:
-  00533F40:  8b 44 24 10           mov     eax, dword ptr [esp + 0x10]
-  00533F44:  8b 4c 24 0c           mov     ecx, dword ptr [esp + 0xc]
-  00533F48:  8b 54 24 08           mov     edx, dword ptr [esp + 8]
-  00533F4C:  6a 00                 push    0
-  00533F4E:  50                    push    eax
-  00533F4F:  8b 44 24 0c           mov     eax, dword ptr [esp + 0xc]
-  00533F53:  51                    push    ecx
-  00533F54:  52                    push    edx
-  00533F55:  50                    push    eax
-  00533F56:  e8 65 fd ff ff        call    0x533cc0
-  00533F5B:  83 c4 14              add     esp, 0x14
-  00533F5E:  c3                    ret     
-  00533F5F:  90                    nop     
 
 ; Function: CREATEW_sub_533f60
 ; Address:  0x00533F60 - 0x00534020 (192 bytes)
@@ -997,37 +944,6 @@ _CREATEW_sub_534570:
   0053459E:  83 c4 18              add     esp, 0x18
   005345A1:  c2 08 00              ret     8
 
-; Function: WINDOW_ret0_8
-; Address:  0x005345A4 - 0x005345B0 (12 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_ret0_8:
-  005345A4:  32 c0                 xor     al, al
-  005345A6:  83 c4 18              add     esp, 0x18
-  005345A9:  c2 08 00              ret     8
-  005345AC:  90                    nop     
-  005345AD:  90                    nop     
-  005345AE:  90                    nop     
-  005345AF:  90                    nop     
-
-; Function: WINDOW_call_553410
-; Address:  0x005345B0 - 0x005345C0 (16 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_call_553410:
-  005345B0:  8b 41 08              mov     eax, dword ptr [ecx + 8]
-  005345B3:  50                    push    eax
-  005345B4:  e8 57 ee 01 00        call    0x553410
-  005345B9:  59                    pop     ecx
-  005345BA:  c3                    ret     
-  005345BB:  90                    nop     
-  005345BC:  90                    nop     
-  005345BD:  90                    nop     
-  005345BE:  90                    nop     
-  005345BF:  90                    nop     
-
 ; Function: sub_005345C0
 ; Address:  0x005345C0 - 0x00534610 (80 bytes)
 ; Module:   createw.c
@@ -1088,23 +1004,6 @@ _CREATEW_sub_534610:
   0053463D:  c3                    ret     
   0053463E:  90                    nop     
   0053463F:  90                    nop     
-
-; Function: WINDOW_cleanup_state
-; Address:  0x00534640 - 0x00534660 (32 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_cleanup_state:
-  00534640:  c7 41 08 00 00 00 00  mov     dword ptr [ecx + 8], 0
-  00534647:  c7 41 0c 00 00 00 00  mov     dword ptr [ecx + 0xc], 0
-  0053464E:  e8 bd f2 01 00        call    0x553910
-  00534653:  c6 05 fe bb 69 00 00  mov     byte ptr [0x69bbfe], 0
-  0053465A:  c3                    ret     
-  0053465B:  90                    nop     
-  0053465C:  90                    nop     
-  0053465D:  90                    nop     
-  0053465E:  90                    nop     
-  0053465F:  90                    nop     
 
 ; Function: CREATEW_sub_534660
 ; Address:  0x00534660 - 0x00534690 (48 bytes)
@@ -1287,21 +1186,6 @@ _CREATEW_sub_534772:
   00534791:  5e                    pop     esi
   00534792:  c2 0c 00              ret     0xc
 
-; Function: WINDOW_exit_stub_0c
-; Address:  0x00534795 - 0x005347A0 (11 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_exit_stub_0c:
-  00534795:  5f                    pop     edi
-  00534796:  33 c0                 xor     eax, eax
-  00534798:  5e                    pop     esi
-  00534799:  c2 0c 00              ret     0xc
-  0053479C:  90                    nop     
-  0053479D:  90                    nop     
-  0053479E:  90                    nop     
-  0053479F:  90                    nop     
-
 ; Function: WINDOW_alloc_sub2
 ; Address:  0x005347A0 - 0x005347D1 (49 bytes)
 ; Module:   createw.c
@@ -1328,49 +1212,6 @@ _WINDOW_alloc_sub2:
   005347C8:  e8 73 fb ff ff        call    0x534340
   005347CD:  5e                    pop     esi
   005347CE:  c2 10 00              ret     0x10
-
-; Function: WINDOW_exit_stub_10
-; Address:  0x005347D1 - 0x005347E0 (15 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_exit_stub_10:
-  005347D1:  33 c0                 xor     eax, eax
-  005347D3:  5e                    pop     esi
-  005347D4:  c2 10 00              ret     0x10
-  005347D7:  90                    nop     
-  005347D8:  90                    nop     
-  005347D9:  90                    nop     
-  005347DA:  90                    nop     
-  005347DB:  90                    nop     
-  005347DC:  90                    nop     
-  005347DD:  90                    nop     
-  005347DE:  90                    nop     
-  005347DF:  90                    nop     
-
-; Function: WINDOW_destroy_child
-; Address:  0x005347E0 - 0x00534800 (32 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_destroy_child:
-  005347E0:  56                    push    esi
-  005347E1:  8b f1                 mov     esi, ecx
-  005347E3:  8b 4c 24 08           mov     ecx, dword ptr [esp + 8]
-  005347E7:  85 c9                 test    ecx, ecx
-  005347E9:  74 06                 je      0x5347f1
-  005347EB:  8b 01                 mov     eax, dword ptr [ecx]
-  005347ED:  6a 01                 push    1
-  005347EF:  ff 10                 call    dword ptr [eax]
-  005347F1:  8b 46 10              mov     eax, dword ptr [esi + 0x10]
-  005347F4:  48                    dec     eax
-  005347F5:  89 46 10              mov     dword ptr [esi + 0x10], eax
-  005347F8:  5e                    pop     esi
-  005347F9:  c2 04 00              ret     4
-  005347FC:  90                    nop     
-  005347FD:  90                    nop     
-  005347FE:  90                    nop     
-  005347FF:  90                    nop     
 
 ; Function: WINDOW_reset_metrics
 ; Address:  0x00534800 - 0x0053484C (76 bytes)
@@ -1612,23 +1453,6 @@ _CREATEW_sub_534960:
   00534A1D:  90                    nop     
   00534A1E:  90                    nop     
   00534A1F:  90                    nop     
-
-; Function: WINDOW_call_553c10
-; Address:  0x00534A20 - 0x00534A30 (16 bytes)
-; Module:   createw.c
-; Target:   Porsche.exe (MSVC 6.0 / Win32 PE)
-.intel_syntax noprefix
-_WINDOW_call_553c10:
-  00534A20:  8b 41 08              mov     eax, dword ptr [ecx + 8]
-  00534A23:  50                    push    eax
-  00534A24:  e8 e7 f1 01 00        call    0x553c10
-  00534A29:  59                    pop     ecx
-  00534A2A:  c3                    ret     
-  00534A2B:  90                    nop     
-  00534A2C:  90                    nop     
-  00534A2D:  90                    nop     
-  00534A2E:  90                    nop     
-  00534A2F:  90                    nop     
 
 ; Function: CREATEW_sub_534a30
 ; Address:  0x00534A30 - 0x00534A8A (90 bytes)

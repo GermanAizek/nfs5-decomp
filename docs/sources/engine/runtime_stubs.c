@@ -26,8 +26,27 @@ int RuntimeStubs_GetFunctionCount(void)
     return 80;
 }
 
+/* VA: 0x0055E7B0 */
+void *dword_6B5A40[8] = {NULL};
+
 void sub_55E7B0(void *p)
 {
-    (void)p;
+    if (!p) return;
+    for (int i = 0; i < 8; ++i) {
+        if (dword_6B5A40[i] == p) {
+            dword_6B5A40[i] = NULL;
+            return;
+        }
+    }
 }
+
+void sub_004D0E10(void)
+{
+}
+
+
+void sub_004D0F10(void)
+{
+}
+
 

@@ -12,8 +12,104 @@ static int         s_direction = 0; // 0 = Forward, 1 = Reverse
 static int         s_laps = 3;
 static int         s_traffic = 0;
 
+#include <ctype.h>
+
+static int s_trackScanDone = 0;
+
+void* sub_004FAA30(void)
+{
+    if (s_trackScanDone) {
+        return &s_tracks[0];
+    }
+    s_trackScanDone = 1;
+
+    static const char *default_tracks[15] = {
+        "coastal", "forest", "foothills", "alps", "autobahn",
+        "castle", "farmland", "industrial", "monaco1", "monaco2",
+        "monaco3", "monaco4", "monaco5", "skidpad", "canyon"
+    };
+
+    FILE *f = fopen("FEDATA/Data/nfs5.trk", "rb");
+    if (!f) f = fopen("SaveData/nfs5.trk", "rb");
+    if (!f) f = fopen("nfs5.trk", "rb");
+
+    char track_names[32][64];
+    int num_tracks = 0;
+
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz >= 1192) {
+            uint8_t *buf = (uint8_t *)malloc(sz);
+            if (buf && fread(buf, 1, sz, f) == (size_t)sz) {
+                int count = (int)(sz / 1192);
+                for (int i = 0; i < count && num_tracks < 32; i++) {
+                    uint8_t *rec = buf + i * 1192;
+                    char name[64];
+                    strncpy(name, (char *)(rec + 8), 32);
+                    name[32] = '\0';
+                    if (name[0]) {
+                        for (int j = 0; name[j]; j++) {
+                            name[j] = (char)tolower((unsigned char)name[j]);
+                        }
+                        strncpy(track_names[num_tracks++], name, 64);
+                    }
+                }
+            }
+            free(buf);
+        }
+        fclose(f);
+    }
+
+    if (num_tracks == 0) {
+        for (int i = 0; i < 15; i++) {
+            strncpy(track_names[num_tracks++], default_tracks[i], 64);
+        }
+    }
+
+    s_trackCount = 0;
+    for (int i = 0; i < num_tracks; i++) {
+        char crp_name[128];
+        snprintf(crp_name, sizeof(crp_name), "%s.crp", track_names[i]);
+
+        char path1[256], path2[256];
+        snprintf(path1, sizeof(path1), "GameData/Track/%s", crp_name);
+        snprintf(path2, sizeof(path2), ".\\gamedata\\track\\%s", crp_name);
+
+        FILE *test_f = fopen(path1, "rb");
+        if (test_f) {
+            fclose(test_f);
+            printf("using track %s\n", crp_name);
+            fflush(stdout);
+            if (s_trackCount < 16) {
+                s_tracks[s_trackCount].trackId = s_trackCount + 1;
+                strncpy(s_tracks[s_trackCount].name, track_names[i], sizeof(s_tracks[s_trackCount].name) - 1);
+                s_tracks[s_trackCount].isUnlocked = 1;
+                s_tracks[s_trackCount].isLooped = 1;
+                s_trackCount++;
+            }
+        } else {
+            printf("ignoring track %s, not found in list\n", crp_name);
+            fflush(stdout);
+        }
+    }
+
+    if (s_trackCount == 0) {
+        s_trackCount = 1;
+        s_tracks[0].trackId = 1;
+        strcpy(s_tracks[0].name, "farmland");
+        s_tracks[0].isUnlocked = 1;
+        s_tracks[0].isLooped = 1;
+    }
+    s_selectedTrackId = s_tracks[0].trackId;
+    return &s_tracks[0];
+}
+
 void FETrackSelect_Init(void)
 {
+    sub_004FAA30();
+
     s_trackCount = 8;
     
     // Normandie

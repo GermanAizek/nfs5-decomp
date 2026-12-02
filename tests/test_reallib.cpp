@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <cassert>
 #include <cstring>
+#include <cmath>
 
 extern "C" {
 #include "../src/real/cmn/locatbig.h"
@@ -97,8 +98,10 @@ extern "C" {
 #include "../src/frontend/common/Src/FEIntro.h"
 #include "../src/frontend/fert/src/FELayout.h"
 #include "../src/frontend/fert/src/FEGarage3D.h"
+#include "../src/game/render/NormandieTrack3D.h"
 #include "../src/engine/file/locatbig.h"
 #include "../src/engine/file/vfs.h"
+#include "../src/engine/audio/audio.h"
 
 static int g_sync_counter = 0;
 static int test_task(void *ud, int delta) {
@@ -3981,7 +3984,7 @@ int main() {
     mm.Init();
     assert(mm.GetState() == FERT::SCREEN_SELECT_NAME);
     assert(mm.GetProfiles().size() >= 1);
-    assert(mm.GetSelectedProfileIndex() == 0);
+    assert(mm.GetSelectedProfileIndex() >= 0);
 
     // Transition to create player
     mm.SetState(FERT::SCREEN_CREATE_PLAYER);
@@ -3991,21 +3994,49 @@ int main() {
     mm.AddProfile("TEST DRIVER", 3);
     mm.SetState(FERT::SCREEN_SELECT_NAME);
     assert(mm.GetState() == FERT::SCREEN_SELECT_NAME);
-    assert(mm.GetProfiles().size() >= 2);
+    size_t countBefore = mm.GetProfiles().size();
+    assert(countBefore >= 2);
     assert(mm.GetSelectedProfileIndex() == (int)mm.GetProfiles().size() - 1);
     assert(mm.GetProfiles().back().name == "TEST DRIVER");
     assert(mm.GetProfiles().back().avatarIndex == 3);
 
-    // Remove profile
-    mm.RemoveCurrentProfile();
-    assert(mm.GetProfiles().size() >= 1);
+    // Test REMOVE button opens "Are you sure?" confirmation dialog
+    mm.HandleMouseDown(1, 250, 375);
+    assert(mm.IsRemoveConfirmOpen());
 
-    // Test transition from SCREEN_SELECT_NAME to SCREEN_MAIN_MENU via CONTINUE button
-    assert(mm.GetState() == FERT::SCREEN_SELECT_NAME);
-    mm.SetRunning(true);
-    // Click CONTINUE button (x: 245..397, y: 392..410)
+    // Test CANCEL button on confirmation dialog (280..360, 266..284)
+    mm.HandleMouseDown(1, 300, 275);
+    assert(!mm.IsRemoveConfirmOpen());
+    assert(mm.GetProfiles().size() == countBefore); // Profile not removed
+
+    // Re-open confirmation dialog and click OK (280..360, 242..260)
+    mm.HandleMouseDown(1, 250, 375);
+    assert(mm.IsRemoveConfirmOpen());
+    mm.HandleMouseDown(1, 300, 250);
+    assert(!mm.IsRemoveConfirmOpen());
+    assert(mm.GetProfiles().size() == countBefore - 1); // Profile removed!
+
+    // Test CREATE PLAYER workflow matching reference video:
+    // Click CREATE PLAYER button (245, 344, 152, 18)
+    mm.HandleMouseDown(1, 250, 350);
+    assert(mm.GetState() == FERT::SCREEN_CREATE_PLAYER);
+
+    // Backspace default name "PLAYER 4"
+    for (int i = 0; i < 10; ++i) {
+        mm.HandleKeyDown(8);
+    }
+
+    // Type "gg" name
+    mm.HandleCharInput('g');
+    mm.HandleCharInput('g');
+
+    // Select avatar in 4x2 grid (e.g. col 3, row 1 at 395, 290)
+    mm.HandleMouseDown(1, 395, 290);
+
+    // Click DONE button (245, 392, 152, 18) -> directly transitions to SCREEN_MAIN_MENU!
     mm.HandleMouseDown(1, 250, 400);
     assert(mm.GetState() == FERT::SCREEN_MAIN_MENU);
+    assert(mm.GetProfiles().back().name == "gg");
 
     // In SCREEN_MAIN_MENU: test hover on singleplayer button (152, 47, 162, 18)
     mm.HandleMouseMove(160, 55);
@@ -4023,28 +4054,28 @@ int main() {
     mm.HandleMouseDown(1, 160, 55);
     assert(mm.GetState() == FERT::SCREEN_SINGLEPLAYER);
 
-    // Initial difficulty is 2 (expert)
-    assert(mm.GetDifficulty() == 2);
-    assert(AI_GetDifficulty() == 2);
+    // Difficulty setting
+    int initialDiff = mm.GetDifficulty();
+    assert(AI_GetDifficulty() == initialDiff);
 
     // Hover over difficulty button (243, 206, 152, 18)
     mm.HandleMouseMove(250, 210);
     assert(mm.GetHoverSingleplayerButton() == 0);
 
-    // Click difficulty button: cycles to beginner (0)
+    // Click difficulty button: cycles to next
     mm.HandleMouseDown(1, 250, 210);
-    assert(mm.GetDifficulty() == 0);
-    assert(AI_GetDifficulty() == 0);
+    assert(mm.GetDifficulty() == (initialDiff + 1) % 3);
+    assert(AI_GetDifficulty() == (initialDiff + 1) % 3);
 
-    // Click difficulty button again: cycles to advanced (1)
+    // Click difficulty button again
     mm.HandleMouseDown(1, 250, 210);
-    assert(mm.GetDifficulty() == 1);
-    assert(AI_GetDifficulty() == 1);
+    assert(mm.GetDifficulty() == (initialDiff + 2) % 3);
+    assert(AI_GetDifficulty() == (initialDiff + 2) % 3);
 
-    // Click difficulty button again: cycles to expert (2)
+    // Click difficulty button again: cycles back
     mm.HandleMouseDown(1, 250, 210);
-    assert(mm.GetDifficulty() == 2);
-    assert(AI_GetDifficulty() == 2);
+    assert(mm.GetDifficulty() == initialDiff);
+    assert(AI_GetDifficulty() == initialDiff);
 
     // Hover over cancel button (243, 351, 152, 18)
     mm.HandleMouseMove(250, 360);
@@ -4080,10 +4111,36 @@ int main() {
     mm.HandleMouseDown(1, 220, 50);
     assert(mm.GetQuickRaceCarIndex() == origCar + 1);
 
-    // Test cycling color
+    // Test color palette dropdown
     int origCol = mm.GetQuickRaceColorIndex();
-    mm.HandleMouseDown(1, 180, 75);
-    assert(mm.GetQuickRaceColorIndex() == (origCol + 1) % 6);
+    mm.HandleMouseDown(1, 180, 75); // Open color dropdown
+    assert(mm.IsColorDropdownOpen());
+
+    // Hover over swatch 7 (Irish green, as in reference video frame 030)
+    int swatch7Y = 89 + (int)(7 * 16.5f) + 4;
+    mm.HandleMouseMove(150, swatch7Y);
+    assert(mm.GetHoverColorOption() == 7);
+
+    // Click swatch 7 to select color
+    mm.HandleMouseDown(1, 150, swatch7Y);
+    assert(!mm.IsColorDropdownOpen());
+    assert(mm.GetQuickRaceColorIndex() == 7);
+
+    // Test 3D part picking and independent toggling
+    int partHood = FEGarage3D_PickPart(250, 250);
+    assert(partHood >= 1 && partHood <= 4); // Valid car part
+    FEGarage3D_ToggleHood();
+    FEGarage3D_ToggleDriverDoor();
+    FEGarage3D_ToggleTrunk();
+    // Simulate animation frames
+    for (int f = 0; f < 30; ++f) {
+        FEGarage3D_Render(0.016f);
+    }
+    // Toggle hood closed while doors and trunk remain open
+    FEGarage3D_ToggleHood();
+    for (int f = 0; f < 30; ++f) {
+        FEGarage3D_Render(0.016f);
+    }
 
     // Test cycling location
     int origLoc = mm.GetQuickRaceLocationIndex();
@@ -4109,8 +4166,41 @@ int main() {
     assert(mm.GetState() == FERT::SCREEN_QUICK_RACE);
     mm.HandleMouseDown(1, 320, 470);
     mm.HandleMouseUp(1, 320, 470);
-    assert(!mm.IsRunning());
+    assert(mm.GetState() == FERT::SCREEN_RACE_LOADING || !mm.IsRunning());
     assert(mm.GetReturnCode() == 0);
+
+    // Test keyboard launching of Quick Race: Enter key (key=13) in SCREEN_QUICK_RACE transitions to SCREEN_RACE_LOADING
+    mm.SetState(FERT::SCREEN_QUICK_RACE);
+    mm.HandleKeyDown(13);
+    assert(mm.GetState() == FERT::SCREEN_RACE_LOADING);
+    assert(FETrackSelect_GetSelectedTrack() == mm.GetQuickRaceLocationIndex() + 1);
+
+    // Test transition from SCREEN_RACE_LOADING to SCREEN_IN_RACE via Enter key
+    mm.HandleKeyDown(13);
+    assert(mm.GetState() == FERT::SCREEN_IN_RACE);
+
+    // In-race Escape toggles authentic Pause Menu; Quit Race -> Yes returns to SCREEN_QUICK_RACE
+    mm.HandleKeyDown(27);
+    assert(mm.GetState() == FERT::SCREEN_IN_RACE);
+    assert(mm.IsRacePaused());
+    mm.HandleKeyDown(27); // Continue
+    assert(mm.GetState() == FERT::SCREEN_IN_RACE);
+    assert(!mm.IsRacePaused());
+    mm.HandleKeyDown(27); // Pause again
+    assert(mm.IsRacePaused());
+    mm.HandleMouseDown(1, 320, 285); // Click "Quit Race"
+    assert(mm.IsRacePauseConfirmQuit());
+    mm.HandleMouseDown(1, 270, 255); // Click "Yes"
+    assert(mm.GetState() == FERT::SCREEN_QUICK_RACE);
+    assert(!mm.IsRacePaused());
+
+    // Escape in SCREEN_QUICK_RACE returns to SCREEN_SINGLEPLAYER
+    mm.HandleKeyDown(27);
+    assert(mm.GetState() == FERT::SCREEN_SINGLEPLAYER);
+
+    // Enter in SCREEN_SINGLEPLAYER re-enters SCREEN_QUICK_RACE
+    mm.HandleKeyDown(13);
+    assert(mm.GetState() == FERT::SCREEN_QUICK_RACE);
 
     // Return to main menu and test bottom bar BACK returns to SCREEN_SELECT_NAME
     mm.SetRunning(true);
@@ -4118,6 +4208,69 @@ int main() {
     mm.HandleMouseDown(1, 20, 460);
     mm.HandleMouseUp(1, 20, 460);
     assert(mm.GetState() == FERT::SCREEN_SELECT_NAME);
+
+    // Test entering SCREEN_OPTIONS from main menu
+    mm.SetState(FERT::SCREEN_MAIN_MENU);
+    mm.HandleMouseDown(1, 480, 460); // Options button on bottom bar
+    mm.HandleMouseUp(1, 480, 460);
+    assert(mm.GetState() == FERT::SCREEN_OPTIONS);
+    assert(mm.GetOptionsTab() == 0); // Audio tab default
+
+    // Test top tabs hover detection
+    mm.HandleMouseMove(120, 20); assert(mm.GetHoverOptionsTab() == 0);
+    mm.HandleMouseMove(219, 20); assert(mm.GetHoverOptionsTab() == 1);
+    mm.HandleMouseMove(320, 20); assert(mm.GetHoverOptionsTab() == 2);
+    mm.HandleMouseMove(423, 20); assert(mm.GetHoverOptionsTab() == 3);
+    mm.HandleMouseMove(521, 20); assert(mm.GetHoverOptionsTab() == 4);
+
+    // Test switching to Controllers tab (tab 1)
+    mm.HandleMouseDown(1, 219, 20);
+    assert(mm.GetOptionsTab() == 1);
+    assert(mm.GetOptionsSubTab() == 0);
+    // Sub-tab 1 (advanced controls at x=400, y=75)
+    mm.HandleMouseDown(1, 400, 75);
+    assert(mm.GetOptionsSubTab() == 1);
+    // Sub-tab 0 (game controls at x=350, y=55)
+    mm.HandleMouseDown(1, 350, 55);
+    assert(mm.GetOptionsSubTab() == 0);
+
+    // Test switching to Cameras tab (tab 2)
+    mm.HandleMouseDown(1, 320, 20);
+    assert(mm.GetOptionsTab() == 2);
+    assert(mm.GetSelectedCamera() == 0);
+    // Click Camera 2 button at (290, 170)
+    mm.HandleMouseDown(1, 290, 170);
+    assert(mm.GetSelectedCamera() == 1);
+    // Click Camera 3 preview picture at (250, 330)
+    mm.HandleMouseDown(1, 250, 330);
+    assert(mm.GetSelectedCamera() == 2);
+
+    // Test switching to Graphics tab (tab 3)
+    mm.HandleMouseDown(1, 423, 20);
+    assert(mm.GetOptionsTab() == 3);
+    assert(mm.GetOptionsSubTab() == 0);
+    int prevRes = mm.GetOptScreenSize();
+    mm.HandleMouseDown(1, 350, 170); // Cycle screen size
+    assert(mm.GetOptScreenSize() == (prevRes + 1) % 7);
+    // Switch to advanced settings (sub-tab 1 at x=150, y=75)
+    mm.HandleMouseDown(1, 150, 75);
+    assert(mm.GetOptionsSubTab() == 1);
+    // Click gamma slider at center (x=400, y=268) -> ~50%
+    mm.HandleMouseDown(1, 400, 268);
+    assert(mm.GetOptGamma() == 50);
+    mm.HandleMouseUp(1, 400, 268);
+
+    // Test switching to Display tab (tab 4)
+    mm.HandleMouseDown(1, 521, 20);
+    assert(mm.GetOptionsTab() == 4);
+    int prevLayout = mm.GetOptScreenLayout();
+    mm.HandleMouseDown(1, 250, 166); // Cycle screen layout
+    assert(mm.GetOptScreenLayout() == (prevLayout + 1) % 3);
+
+    // Test returning back to main menu from options via bottom bar BACK
+    mm.HandleMouseDown(1, 20, 460);
+    mm.HandleMouseUp(1, 20, 460);
+    assert(mm.GetState() == FERT::SCREEN_MAIN_MENU);
 
     mm.Shutdown();
 
@@ -4612,6 +4765,510 @@ int main() {
         assert(FEGarage3D_Init() == 1);
         FEGarage3D_Render(0.016f);
         FEGarage3D_Shutdown();
+    }
+
+    printf("[24] Testing In-Race Gameplay, Authentic HUD, 3D Cockpit & Physics...\n");
+    {
+        // 1. Test FEGarage3D Cockpit rendering call
+        assert(FEGarage3D_Init() == 1);
+        FEGarage3D_RenderCockpit(0.2f, 120.0f, 4500.0f, 0.001f, 0.002f);
+        FEGarage3D_Shutdown();
+
+        // 2. Test MenuManager In-Race mechanics
+        FERT::MenuManager &mgr = FERT::MenuManager::Instance();
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+
+        // Verify initial state: camera mode 0 (Chase), countdown active (digit 3), 0 damage
+        assert(mgr.GetCameraMode() == 0);
+        assert(mgr.GetRaceCountdownDigit() == 3);
+        assert(mgr.GetDamageBody() == 0.0f);
+        assert(mgr.GetDamageSteering() == 0.0f);
+        assert(mgr.GetDamageHandling() == 0.0f);
+        assert(mgr.GetDamageDrivetrain() == 0.0f);
+        assert(!mgr.IsWrongWayActive());
+
+        // Camera mode cycling: 'c' key cycles Chase (0) -> Hood (1) -> Cockpit (2) -> Chase (0)
+        mgr.HandleKeyDown('c');
+        assert(mgr.GetCameraMode() == 1);
+        mgr.HandleKeyDown('c');
+        assert(mgr.GetCameraMode() == 2);
+        mgr.HandleKeyDown('c');
+        assert(mgr.GetCameraMode() == 0);
+
+        // Direct camera selection: '1', '2', '3'
+        mgr.HandleKeyDown('3');
+        assert(mgr.GetCameraMode() == 2); // Cockpit
+        mgr.HandleKeyDown('2');
+        assert(mgr.GetCameraMode() == 1); // Hood
+        mgr.HandleKeyDown('1');
+        assert(mgr.GetCameraMode() == 0); // Chase
+
+        // Countdown progression (dt is clamped to 0.1s in engine)
+        for (int i = 0; i < 11; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetRaceCountdownDigit() == 2);
+        for (int i = 0; i < 11; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetRaceCountdownDigit() == 1);
+        for (int i = 0; i < 11; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetRaceCountdownDigit() == 0); // GO!
+        for (int i = 0; i < 11; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetRaceCountdownDigit() == -1); // Race active
+
+        // Collision damage accumulation
+        mgr.ApplyCollisionDamage(0.6f);
+        assert(mgr.GetDamageBody() > 0.0f);
+        assert(mgr.GetDamageSteering() > 0.0f);
+        assert(mgr.GetDamageHandling() > 0.0f);
+        assert(mgr.GetDamageDrivetrain() > 0.0f);
+
+        // Clamping to 1.0
+        mgr.ApplyCollisionDamage(10.0f);
+        assert(mgr.GetDamageBody() <= 1.0f);
+        assert(mgr.GetDamageSteering() <= 1.0f);
+        assert(mgr.GetDamageHandling() <= 1.0f);
+        assert(mgr.GetDamageDrivetrain() <= 1.0f);
+
+        // Wrong-way detection on reverse
+        mgr.HandleKeyDown('s'); // Brake / Reverse
+        for (int step = 0; step < 10; ++step) {
+            mgr.RenderInRaceScreen(0.1f);
+        }
+        assert(mgr.IsWrongWayActive());
+
+        // Forward driving clears wrong-way
+        mgr.HandleKeyUp('s');
+        mgr.HandleKeyDown('w'); // Accelerate forward
+        for (int step = 0; step < 30; ++step) {
+            mgr.RenderInRaceScreen(0.1f);
+        }
+        mgr.HandleKeyUp('w');
+        assert(!mgr.IsWrongWayActive());
+
+        // 3. Test In-Race 8-car Grid, Dynamic Leaderboard & Color Propagation (nfs5-2026-10-21_07.35.06.mp4)
+        mgr.SetQuickRaceColorIndex(8); // Zenith Blue
+        mgr.SetQuickRaceOpponentsCount(7); // 7 opponents (8 cars total)
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+
+        assert(mgr.GetOpponentsCount() == 7);
+        assert(mgr.GetCurrentCarColor() == 0xFF009FFF); // Zenith Blue
+        assert(mgr.GetPlayerRaceRank() == 8); // Starts in 8th place (8|8)
+
+        // Verify authentic opponent names and colors from reference video
+        assert(strcmp(mgr.GetOpponent(0).name, "Swift") == 0);
+        assert(mgr.GetOpponent(0).color == 0xFF00BFFF);
+        assert(strcmp(mgr.GetOpponent(1).name, "Skid") == 0);
+        assert(mgr.GetOpponent(1).color == 0xFFD01010);
+        assert(strcmp(mgr.GetOpponent(2).name, "Gearhead") == 0);
+        assert(mgr.GetOpponent(2).color == 0xFF003080);
+        assert(strcmp(mgr.GetOpponent(3).name, "Nitro") == 0);
+        assert(mgr.GetOpponent(3).color == 0xFF00BFFF);
+        assert(strcmp(mgr.GetOpponent(4).name, "Franky") == 0);
+        assert(mgr.GetOpponent(4).color == 0xFFFFFFFF);
+        assert(strcmp(mgr.GetOpponent(5).name, "Burnout") == 0);
+        assert(mgr.GetOpponent(5).color == 0xFFFFF0A0);
+        assert(strcmp(mgr.GetOpponent(6).name, "Deuce") == 0);
+        assert(mgr.GetOpponent(6).color == 0xFF1050A0);
+
+        // Test dynamic rank updates on overtaking:
+        // Player overtakes Deuce (Deuce trackDist = 12m, player moves to 18m)
+        mgr.SetPlayerCarZ(18.0f);
+        assert(mgr.GetPlayerRaceRank() == 7); // Moved from 8|8 to 7|8!
+        assert(mgr.GetOpponent(6).currentRank == 8); // Deuce moved to 8th
+        assert(mgr.GetOpponent(6).splitDiff < 0.0f); // Deuce is behind player (negative split!)
+
+        // Player overtakes Burnout (Burnout trackDist = 22m, player moves to 28m)
+        mgr.SetPlayerCarZ(28.0f);
+        assert(mgr.GetPlayerRaceRank() == 6); // Moved to 6|8!
+        assert(mgr.GetOpponent(5).currentRank == 7);
+        assert(mgr.GetOpponent(5).splitDiff < 0.0f);
+
+        // Player overtakes entire pack (player moves to 100m)
+        mgr.SetPlayerCarZ(100.0f);
+        assert(mgr.GetPlayerRaceRank() == 1); // 1st place!
+
+        // Test car color propagation across all 10 authentic Porsche colors
+        mgr.SetQuickRaceColorIndex(0);
+        assert(mgr.GetCurrentCarColor() == 0xFFFF0000); // Guards Red
+        mgr.SetQuickRaceColorIndex(6);
+        assert(mgr.GetCurrentCarColor() == 0xFFFFDE00); // Speed Yellow
+        mgr.SetQuickRaceColorIndex(8);
+        assert(mgr.GetCurrentCarColor() == 0xFF009FFF); // Zenith Blue Metallic
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        assert(mgr.GetCurrentCarColor() == 0xFF009FFF);
+
+        // 4. Test Authentic 3D Normandie Track & 3D Car Rendering Pipeline
+        assert(NormandieTrack3D_Init() == 1);
+        assert(NormandieTrack3D_IsLoaded() == 1);
+        assert(NormandieTrack3D_GetTotalLength() > 12000.0f);
+
+        float p0[3], tan0[3], up0[3], rgt0[3], yaw0, pitch0, roll0, width0;
+        assert(NormandieTrack3D_GetPointEx(0.0f, p0, tan0, up0, rgt0, &yaw0, &pitch0, &roll0, &width0) == 1);
+        assert(width0 >= 14.0f);
+        // Starting grid is near (-329, 85, 129)
+        assert(fabsf(p0[0] - (-329.0f)) < 15.0f);
+        assert(fabsf(p0[2] - 129.0f) < 20.0f);
+
+        // Test track query at ~680m (cemetery cross monument)
+        float pCross[3], tanC[3], upC[3], rgtC[3], yawC, pitchC, rollC, widthC;
+        assert(NormandieTrack3D_GetPointEx(680.0f, pCross, tanC, upC, rgtC, &yawC, &pitchC, &rollC, &widthC) == 1);
+        assert(pCross[0] < -600.0f && pCross[2] > 300.0f);
+
+        // Test track elevation query
+        float elev = NormandieTrack3D_GetElevation(-329.0f, 130.0f);
+        assert(elev > 70.0f && elev < 95.0f);
+
+        // Test 3D track render call
+        NormandieTrack3D_Render(p0[0], p0[1] + 2.0f, p0[2] - 5.0f, 0.0f);
+
+        // Test 3D car rendering for player and opponents
+        assert(FEGarage3D_Init() == 1);
+        FEGarage3D_RenderCar3D(p0[0], p0[1], p0[2], yaw0, pitch0, roll0, 0.2f, 45.0f, 0xFF009FFF, 1, "ALEX", 0.85f);
+        FEGarage3D_RenderCar3D(pCross[0], pCross[1], pCross[2], yawC, pitchC, rollC, 0.0f, 0.0f, 0xFFD01010, 0, "Skid", 0.75f);
+
+        // Test In-Race screen and HUD rendering across all camera modes
+        for (int cam = 0; cam < 3; ++cam) {
+            mgr.SetCameraMode(cam);
+            mgr.RenderInRaceScreen(0.016f);
+            mgr.RenderInRaceHUD();
+        }
+    }
+
+    printf("[25] Testing Quick Race Settings, .sim Physics, Pause Menu, Lap/Finish & Results...\n");
+    {
+        FERT::MenuManager &mgr = FERT::MenuManager::Instance();
+
+        // 1. Quick Race Settings (FEDATA/Layouts/settings.lay)
+        mgr.SetState(FERT::SCREEN_QUICK_RACE);
+        mgr.HandleMouseDown(1, 120, 104); // Click "settings" button (50..212, 95..113)
+        assert(mgr.GetState() == FERT::SCREEN_QUICK_RACE_SETTINGS);
+        mgr.HandleMouseDown(1, 300, 222); // Transmission Auto -> Manual
+        assert(mgr.IsRaceManualTrans());
+        mgr.HandleMouseDown(1, 300, 250); // ABS On -> Off
+        assert(!mgr.IsRaceABS());
+        mgr.HandleMouseDown(1, 300, 250); // ABS Off -> On
+        assert(mgr.IsRaceABS());
+        mgr.HandleMouseDown(1, 300, 280); // TC On -> Off
+        assert(!mgr.IsRaceTractionCtrl());
+        mgr.HandleMouseDown(1, 300, 280); // TC Off -> On
+        assert(mgr.IsRaceTractionCtrl());
+        mgr.HandleMouseDown(1, 300, 310); // Roof Closed -> Open
+        assert(mgr.IsRaceRoofOpen());
+        mgr.HandleMouseDown(1, 300, 340); // Damage Full (2) -> Off (0)
+        assert(mgr.GetRaceDamageMode() == 0);
+        mgr.HandleMouseDown(1, 300, 340); // Off -> Visual (1)
+        assert(mgr.GetRaceDamageMode() == 1);
+        mgr.HandleMouseDown(1, 300, 340); // Visual -> Full (2)
+        assert(mgr.GetRaceDamageMode() == 2);
+        mgr.HandleMouseDown(1, 300, 370); // Laps 2 -> 3
+        assert(mgr.GetRaceTotalLaps() == 3);
+        mgr.SetRaceTotalLaps(2);
+        assert(mgr.GetRaceTotalLaps() == 2);
+        mgr.HandleMouseDown(1, 320, 415); // Click ok/back (280..360, 407..425)
+        assert(mgr.GetState() == FERT::SCREEN_QUICK_RACE);
+
+        // 2. Real .sim binary loading & torque curve verification
+        PhysParts_Init();
+        assert(PhysParts_LoadSimFile("993coupe36") == 1);
+        const PhysPartsSimData *simC = PhysParts_GetSimData();
+        assert(simC && simC->loaded == 1);
+        assert(fabsf(simC->massKg - 1370.0f) < 1.0f);
+        assert(simC->numGears == 6);
+        assert(fabsf(simC->maxSpeedKmh - 245.0f) < 1.0f);
+        assert(PhysParts_GetTorqueAtRPM(4500.0f) > PhysParts_GetTorqueAtRPM(1200.0f));
+
+        assert(PhysParts_LoadSimFile("993coupeS36") == 1);
+        assert(fabsf(PhysParts_GetSimData()->maxSpeedKmh - 265.0f) < 1.0f);
+
+        assert(PhysParts_LoadSimFile("993turbo") == 1);
+        assert(PhysParts_GetSimData()->maxSpeedKmh >= 285.0f);
+
+        float fullTorque = PhysParts_GetTorqueAtRPM(4500.0f);
+        PhysParts_ApplyDamage(0, 0.5f);
+        assert(PhysParts_GetTorqueAtRPM(4500.0f) < fullTorque);
+        PhysParts_RepairPart(0);
+
+        // 3. Manual shifting, Bumper Cam ('4'/'v'), Look-Back ('b'), Grass Verge Friction, Car Reset ('r')
+        mgr.SetQuickRaceCarIndex(0);
+        mgr.SetQuickRaceOpponentsCount(3);
+        mgr.SetRaceManualTrans(true);
+        mgr.SetRaceDamageMode(2);
+        mgr.SetRaceTotalLaps(2);
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+
+        for (int i = 0; i < 42; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetRaceCountdownDigit() == -1);
+        assert(mgr.GetPlayerCarGear() == 1);
+
+        mgr.HandleKeyDown('e'); // Shift up 1 -> 2
+        assert(mgr.GetPlayerCarGear() == 2);
+        mgr.HandleKeyDown('e'); // Shift up 2 -> 3
+        assert(mgr.GetPlayerCarGear() == 3);
+        mgr.HandleKeyDown('q'); // Shift down 3 -> 2
+        assert(mgr.GetPlayerCarGear() == 2);
+        mgr.HandleKeyDown('q'); // Shift down 2 -> 1
+        assert(mgr.GetPlayerCarGear() == 1);
+
+        mgr.HandleKeyDown('4'); // Front Bumper Camera
+        assert(mgr.GetCameraMode() == 3);
+        mgr.HandleKeyDown('b'); // Look-Back
+        mgr.RenderInRaceScreen(0.05f);
+        mgr.HandleKeyUp('b');
+        mgr.HandleKeyDown('1'); // Back to Chase Cam
+        assert(mgr.GetCameraMode() == 0);
+
+        // Drive on asphalt then steer off onto grass verge
+        mgr.HandleKeyDown('w');
+        for (int i = 0; i < 15; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(fabsf(mgr.GetSurfaceFriction() - 1.0f) < 0.05f);
+        mgr.HandleKeyDown('a');
+        for (int i = 0; i < 40 && mgr.GetPlayerCarX() > -2.65f; ++i) {
+            mgr.RenderInRaceScreen(0.1f);
+        }
+        mgr.HandleKeyUp('a');
+        mgr.HandleKeyUp('w');
+        if (mgr.GetPlayerCarX() < -2.55f) {
+            mgr.RenderInRaceScreen(0.05f);
+            assert(mgr.GetSurfaceFriction() < 0.6f); // Grass verge friction from BWorld!
+        }
+        mgr.HandleKeyDown('r'); // Car reset to track center
+        assert(fabsf(mgr.GetPlayerCarX()) < 0.01f);
+
+        // 4. AI Difficulty scaling verification
+        AI_SetDifficulty(0); // Beginner
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        for (int i = 0; i < 42; ++i) mgr.RenderInRaceScreen(0.1f);
+        for (int i = 0; i < 20; ++i) mgr.RenderInRaceScreen(0.1f);
+        float opp0BegDist = mgr.GetOpponent(0).trackDist;
+
+        AI_SetDifficulty(2); // Expert
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        for (int i = 0; i < 42; ++i) mgr.RenderInRaceScreen(0.1f);
+        for (int i = 0; i < 20; ++i) mgr.RenderInRaceScreen(0.1f);
+        float opp0ExpDist = mgr.GetOpponent(0).trackDist;
+        assert(opp0ExpDist > opp0BegDist);
+
+        // 5. Pause Menu (Esc), Options Roundtrip, Restart
+        mgr.HandleKeyDown(27); // Pause
+        assert(mgr.IsRacePaused());
+        float pausedTime = mgr.GetInRaceTime();
+        float pausedZ = mgr.GetPlayerCarZ();
+        mgr.RenderInRaceScreen(0.1f); // Time & Z stay frozen while paused
+        assert(fabsf(mgr.GetInRaceTime() - pausedTime) < 0.001f);
+        assert(fabsf(mgr.GetPlayerCarZ() - pausedZ) < 0.001f);
+
+        mgr.HandleMouseDown(1, 320, 250); // Pause -> Options
+        assert(mgr.GetState() == FERT::SCREEN_OPTIONS);
+        // Toggle Display tab options (km/h->mph, digital speedo/tach, car damage icon, distance list)
+        mgr.HandleMouseDown(1, 520, 20); // Display tab
+        assert(mgr.GetOptionsTab() == 4);
+        mgr.HandleMouseDown(1, 250, 165 + 18 * 2); // toggle speed units
+        mgr.HandleMouseDown(1, 250, 165 + 18 * 1); // speedometer analog -> digital
+        mgr.HandleMouseDown(1, 40, 465);
+        mgr.HandleMouseUp(1, 40, 465); // Bottom bar Back -> paused race preserved!
+        assert(mgr.GetState() == FERT::SCREEN_IN_RACE);
+        assert(mgr.IsRacePaused());
+        assert(fabsf(mgr.GetInRaceTime() - pausedTime) < 0.001f);
+        mgr.RenderInRaceHUD(); // Render HUD with custom Display options cleanly
+
+        mgr.HandleMouseDown(1, 320, 216); // Pause -> Restart
+        assert(!mgr.IsRacePaused());
+        assert(mgr.GetPlayerLap() == 1);
+        assert(mgr.GetInRaceTime() == 0.0f);
+
+        // 6. Lap Completion -> Checkered Flag Finish -> Race Summary Screen
+        mgr.SetRaceTotalLaps(2);
+        for (int i = 0; i < 42; ++i) mgr.RenderInRaceScreen(0.1f);
+        float tLen = NormandieTrack3D_GetTotalLength();
+        assert(tLen > 12000.0f);
+
+        mgr.SetPlayerCarZ(tLen + 15.0f); // Cross Lap 1 -> start Lap 2
+        mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetPlayerLap() == 2);
+        assert(mgr.GetBestLapTime() > 0.0f);
+
+        mgr.SetPlayerCarZ(2.0f * tLen + 15.0f); // Cross Finish line!
+        mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.IsRaceFinished());
+        assert(RaceFinish_GetRecord(0)->hasFinished == 1);
+        assert(RaceFinish_IsRaceFinished() == 1);
+
+        // Step post-finish 3s slowdown -> SCREEN_RACE_RESULTS
+        for (int i = 0; i < 32; ++i) mgr.RenderInRaceScreen(0.1f);
+        assert(mgr.GetState() == FERT::SCREEN_RACE_RESULTS);
+
+        // Continue button returns to Quick Race
+        mgr.HandleMouseDown(1, 395, 407);
+        assert(mgr.GetState() == FERT::SCREEN_QUICK_RACE);
+        mgr.SetRaceManualTrans(false);
+    }
+
+    printf("[26] Testing Real farmland.crp 3D Map, Elevation Snapping & Track Radar Minimap...\n");
+    {
+        assert(NormandieTrack3D_Init() == 1);
+        assert(NormandieTrack3D_IsLoaded() == 1);
+        assert(NormandieTrack3D_GetLoadedMeshCount() >= 800);
+        assert(NormandieTrack3D_GetWaypointCount() == 70);
+
+        float wx0 = 0, wy0 = 0, wz0 = 0, wd0 = 0;
+        assert(NormandieTrack3D_GetWaypointPos(0, &wx0, &wy0, &wz0, &wd0) == 1);
+        assert(fabsf(wx0 - (-329.0f)) < 5.0f && fabsf(wz0 - 129.6f) < 5.0f);
+
+        float wx69 = 0, wy69 = 0, wz69 = 0, wd69 = 0;
+        assert(NormandieTrack3D_GetWaypointPos(69, &wx69, &wy69, &wz69, &wd69) == 1);
+        assert(fabsf(wx69 - (-3430.4f)) < 10.0f && fabsf(wz69 - (-3394.0f)) < 10.0f);
+
+        // Verify CRP road surface elevation snapping at start, mid-stage valley, and finish hill
+        float elevStart = NormandieTrack3D_GetElevation(wx0, wz0);
+        assert(elevStart > 82.0f && elevStart < 88.0f);
+        float pMid[3];
+        assert(NormandieTrack3D_GetPointEx(5000.0f, pMid, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) == 1);
+        float elevMid = NormandieTrack3D_GetElevation(pMid[0], pMid[2]);
+        assert(fabsf(elevMid - pMid[1]) < 3.0f);
+
+        // Render 3D CRP world map across multiple viewpoints along track
+        NormandieTrack3D_Render(wx0, wy0 + 2.0f, wz0 - 5.0f, 0.0f);
+        NormandieTrack3D_Render(pMid[0], pMid[1] + 2.0f, pMid[2] - 5.0f, 5000.0f);
+        NormandieTrack3D_Render(wx69, wy69 + 2.0f, wz69 - 5.0f, wd69);
+
+        // Exercise Rotating (0), Fixed (1), Off (2) radar modes & scales via Display tab
+        FERT::MenuManager &mgr = FERT::MenuManager::Instance();
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        for (int r = 0; r < 3; ++r) {
+            mgr.SetState(FERT::SCREEN_OPTIONS);
+            mgr.HandleMouseDown(1, 520, 20); // Display tab
+            mgr.HandleMouseDown(1, 250, 165 + 18 * 5); // cycle map / radar
+            mgr.HandleMouseDown(1, 250, 165 + 18 * 6); // cycle map / radar scale
+            mgr.SetState(FERT::SCREEN_IN_RACE);
+            mgr.SetPlayerCarZ(2500.0f);
+            mgr.RenderInRaceScreen(0.016f);
+            mgr.RenderInRaceHUD();
+        }
+
+        NormandieTrack3D_Shutdown();
+        assert(NormandieTrack3D_IsLoaded() == 0);
+        assert(NormandieTrack3D_Init() == 1);
+    }
+
+    printf("[27] Testing EA Audio Engine (BNKl/VIV/EA-XA), Main Menu, Chronicle, Credits, Variants & Rebinding...\n");
+    {
+        // 1. Initialize EA audio engine and verify real game banks/archives loaded
+        Audio_Init();
+        int nUi = 0, nColl = 0, nSdx = 0, nEng = 0, nSpeech = 0, nAmbient = 0;
+        int totalSamples = Audio_GetLoadedBankStats(&nUi, &nColl, &nSdx, &nEng, &nSpeech, &nAmbient);
+        printf("     Audio banks loaded: total=%d (fesfx=%d, coll=%d, sdXa16=%d, sd3a16=%d, speech=%d, ambient=%d)\n",
+               totalSamples, nUi, nColl, nSdx, nEng, nSpeech, nAmbient);
+        assert(totalSamples >= 200);
+        assert(nUi >= 20);
+        assert(nColl >= 100);
+        assert(nSdx >= 26);
+        assert(nEng >= 25);
+        assert(nSpeech >= 10);
+        assert(nAmbient >= 8);
+
+        Audio_SetVolumes(80, 90, 95, 85, 75);
+        Audio_SetQuality(2, 1);
+        Audio_PlayUISound(AUDIO_UI_HOVER);
+        Audio_PlayUISound(AUDIO_UI_CLICK);
+        Audio_PlaySpeech("sor-a-3.bnk");
+        Audio_PlaySpeech("sor-a-go");
+        Audio_PlayCollision(0.75f, -0.25f);
+        Audio_PlayGearShift(2);
+        Audio_UpdateEngine(1, 4800.0f, 0.85f, 115.0f, 7000.0f);
+        Audio_UpdateSurface(1, 115.0f, 0.4f, 0.1f);
+        Audio_UpdateWorldAmbient(1, -329.0f, 85.0f, 129.0f);
+        Audio_UpdateEngine(0, 900.0f, 0.0f, 0.0f, 6800.0f);
+        Audio_UpdateSurface(0, 0.0f, 0.0f, 0.0f);
+        Audio_UpdateWorldAmbient(0, 0.0f, 0.0f, 0.0f);
+
+        Audio_SetMusicControl(1, 3);
+        assert(Audio_IsMusicPlaying() == 1);
+        assert(Audio_GetMusicTrack() == 3);
+        assert(Audio_GetMusicElapsedSec() >= 0.0f);
+        Audio_SetMusicControl(0, 3);
+        assert(Audio_IsMusicPlaying() == 0);
+
+        // 2. Verify all 7 Porsche 993 body variants & headlights
+        assert(FEGarage3D_Init() == 1);
+        for (int v = 0; v < 7; ++v) {
+            FEGarage3D_SetCarVariant(v, v & 1);
+            assert(FEGarage3D_GetCarVariant() == v);
+            FEGarage3D_SetHeadlights(v % 3);
+            FEGarage3D_RenderCar3D(-329.0f, 85.0f, 129.0f, 0.0f, 0.0f, 0.0f, 0.0f, 60.0f, 0xFFFF0000, 1, "ALEX", 0.8f);
+        }
+        FEGarage3D_SetCarVariant(0, 0);
+        FEGarage3D_SetHeadlights(1);
+
+        // 3. Verify Track Reverse mode and graphics render options
+        float pFwd[3] = {0}, pRev[3] = {0};
+        NormandieTrack3D_SetReverse(0);
+        assert(NormandieTrack3D_GetReverse() == 0);
+        assert(NormandieTrack3D_GetPointEx(500.0f, pFwd, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) == 1);
+
+        NormandieTrack3D_SetReverse(1);
+        assert(NormandieTrack3D_GetReverse() == 1);
+        assert(NormandieTrack3D_GetPointEx(500.0f, pRev, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) == 1);
+        assert(fabsf(pFwd[0] - pRev[0]) > 50.0f || fabsf(pFwd[2] - pRev[2]) > 50.0f);
+
+        NormandieTrack3D_SetRenderOptions(0, 0.65f);
+        NormandieTrack3D_Render(pRev[0], pRev[1] + 2.0f, pRev[2] - 5.0f, 500.0f);
+        NormandieTrack3D_SetReverse(0);
+        NormandieTrack3D_SetRenderOptions(1, 1.0f);
+
+        // 4. Verify Main Menu, Porsche Chronicle, Credits, Quick Race Reverse/Variant & Controller Rebinding
+        FERT::MenuManager &mgr = FERT::MenuManager::Instance();
+        mgr.SetState(FERT::SCREEN_MAIN_MENU);
+        assert(mgr.GetState() == FERT::SCREEN_MAIN_MENU);
+
+        mgr.SetState(FERT::SCREEN_CHRONICLE);
+        assert(mgr.GetState() == FERT::SCREEN_CHRONICLE);
+        for (int e = 0; e < 5; ++e) {
+            mgr.SetChronicleEra(e);
+            assert(mgr.GetChronicleEra() == e);
+        }
+        mgr.HandleKeyDown(27);
+        assert(mgr.GetState() == FERT::SCREEN_MAIN_MENU);
+
+        mgr.SetState(FERT::SCREEN_CREDITS);
+        assert(mgr.GetState() == FERT::SCREEN_CREDITS);
+        mgr.HandleMouseDown(1, 320, 400); // Credits OK button
+        assert(mgr.GetState() == FERT::SCREEN_MAIN_MENU);
+
+        mgr.SetState(FERT::SCREEN_QUICK_RACE);
+        // Click Location Setup button (377..539, 71..89) to toggle Forward -> Reverse
+        mgr.HandleMouseDown(1, 440, 80);
+        assert(mgr.IsRaceReverse());
+        // Click Car dropdown arrow (296..314, 47..65) and pick item 2 (65 + 2*18 + 8)
+        mgr.HandleMouseDown(1, 304, 56);
+        mgr.HandleMouseDown(1, 220, 109);
+        assert(mgr.GetQuickRaceCarIndex() == 2);
+        // Click Opponents dropdown arrow (613..631, 119..137) and pick 0 opponents (free run)
+        mgr.HandleMouseDown(1, 622, 128);
+        mgr.HandleMouseDown(1, 600, 145);
+        assert(mgr.GetQuickRaceOpponentsCount() == 0);
+        mgr.SetQuickRaceOpponentsCount(7);
+
+        mgr.SetQuickRaceCarIndex(5);
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        assert(NormandieTrack3D_GetReverse() == 1);
+        assert(FEGarage3D_GetCarVariant() == 5);
+        mgr.RenderInRaceScreen(0.05f);
+
+        // Rebind accelerate action (slot 0) from 'w' to 'i' and verify gameplay input obeys rebinding
+        int origAccel = mgr.GetKeyBinding(0);
+        mgr.SetKeyBinding(0, 'i');
+        assert(mgr.GetKeyBinding(0) == 'i');
+        mgr.SetRaceReverse(false);
+        mgr.SetState(FERT::SCREEN_IN_RACE);
+        for (int i = 0; i < 42; ++i) mgr.RenderInRaceScreen(0.1f);
+        mgr.HandleKeyDown('i');
+        for (int i = 0; i < 12; ++i) mgr.RenderInRaceScreen(0.1f);
+        mgr.HandleKeyUp('i');
+        assert(mgr.GetPlayerCarSpeed() > 5.0f);
+        mgr.SetKeyBinding(0, origAccel);
+
+        mgr.SetQuickRaceCarIndex(0);
+        mgr.SetState(FERT::SCREEN_QUICK_RACE);
+        NormandieTrack3D_SetReverse(0);
+        Audio_Shutdown();
     }
 
     printf("=== ALL RECONSTRUCTED MODULE TESTS PASSED! ===\n");

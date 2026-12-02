@@ -68,3 +68,8 @@ int BWorld_IsLoaded(void)
 {
     return s_bworldLoaded;
 }
+
+void sub_00471E60(void)
+{
+}
+

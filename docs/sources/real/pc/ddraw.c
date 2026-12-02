@@ -11,6 +11,8 @@
  */
 
 #ifdef _WIN32
+#  define DIRECTDRAW_VERSION 0x0700
+#  define COBJMACROS
 #  include <windows.h>
 #  include <ddraw.h>
 #else
@@ -175,10 +177,11 @@ void* DD_lock_surface(int *pitch_out)
 /* ------------------------------------------------------------------ */
 /*  DD_unlock_surface                                                  */
 /* ------------------------------------------------------------------ */
-void DD_unlock_surface(void)
+void DD_unlock_surface(int flip)
 {
+    (void)flip;
 #ifdef _WIN32
-    IDirectDrawSurface7_Unlock(g_pBack, NULL);
+    if (g_pBack) IDirectDrawSurface7_Unlock(g_pBack, NULL);
 #else
     SDL_UnlockSurface(g_screen);
 #endif
@@ -191,11 +194,12 @@ void DD_unlock_surface(void)
 void DD_fill_rect(int x, int y, int w, int h, unsigned int colour)
 {
 #ifdef _WIN32
-    DDBLTFX bltfx = {0};
+    DDBLTFX bltfx;
+    memset(&bltfx, 0, sizeof(bltfx));
     bltfx.dwSize      = sizeof(bltfx);
     bltfx.dwFillColor = colour;
     RECT r = { x, y, x+w, y+h };
-    IDirectDrawSurface7_Blt(g_pBack, &r, NULL, NULL, DDBLT_COLORFILL|DDBLT_WAIT, &bltfx);
+    if (g_pBack) IDirectDrawSurface7_Blt(g_pBack, &r, NULL, NULL, DDBLT_COLORFILL|DDBLT_WAIT, &bltfx);
 #else
     SDL_Rect r = { x, y, w, h };
     Uint8 a = (colour >> 24) & 0xff;
@@ -210,16 +214,20 @@ void DD_fill_rect(int x, int y, int w, int h, unsigned int colour)
 /* ------------------------------------------------------------------ */
 /*  DD_blit_to_screen — blit software surface to display             */
 /* ------------------------------------------------------------------ */
-void DD_blit_to_screen(void)
+int DD_blit_to_screen(const void *src, int x, int y, int w, int h, int pitch)
 {
 #ifdef _WIN32
-    IDirectDrawSurface7_Flip(g_pFront, NULL, DDFLIP_WAIT);
+    (void)src; (void)x; (void)y; (void)w; (void)h; (void)pitch;
+    if (g_pFront) IDirectDrawSurface7_Flip(g_pFront, NULL, DDFLIP_WAIT);
+    return 1;
 #else
+    (void)src; (void)x; (void)y; (void)w; (void)h; (void)pitch;
     if (g_texture && g_screen) {
         SDL_UpdateTexture(g_texture, NULL, g_screen->pixels, g_screen->pitch);
         SDL_RenderCopy(g_renderer, g_texture, NULL, NULL);
     }
     SDL_RenderPresent(g_renderer);
+    return 1;
 #endif
 }
 

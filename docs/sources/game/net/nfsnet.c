@@ -109,3 +109,30 @@ int NfsNet_ReceivePacket(void* dst, size_t maxSize)
     (void)maxSize;
     return 0; // no packet pending
 }
+
+void sub_0048CF80(void)
+{
+}
+
+void sub_0048D9C0(int a, int b)
+{
+    (void)a; (void)b;
+}
+
+void sub_0048DA30(void)
+{
+}
+
+void sub_0048DC10(int a, int b)
+{
+    (void)a; (void)b;
+}
+
+void sub_0048E100(int a, int b, void *c)
+{
+    (void)a; (void)b; (void)c;
+}
+
+void sub_0048E650(void)
+{
+}

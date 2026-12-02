@@ -31,6 +31,20 @@ void FEGarage3D_SetDoorsImmediate(float t);
 void FEGarage3D_SetPartOpenImmediate(int part, float t);
 void FEGarage3D_SetAutoRotate(int enable);
 int  FEGarage3D_GetAutoRotate(void);
+void FEGarage3D_SetLicensePlateText(const char *text);
+const char* FEGarage3D_GetLicensePlateText(void);
+
+void FEGarage3D_SetCarVariant(int variant, int roofOpen);
+int  FEGarage3D_GetCarVariant(void);
+void FEGarage3D_SetHeadlights(int mode);
+
+int  FEGarage3D_PickPart(int screenX, int screenY);
+void FEGarage3D_RenderCockpit(float steerAngle, float speedKmh, float rpm, float headBobX, float headBobY);
+void FEGarage3D_RenderCar3D(float x, float y, float z,
+                            float yaw, float pitch, float roll,
+                            float steerAngle, float wheelRot,
+                            uint32_t bodyColor, int brakeLights,
+                            const char *licensePlate, float shadowAlpha);
 
 #ifdef __cplusplus
 }

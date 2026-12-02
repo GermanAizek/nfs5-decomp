@@ -57,3 +57,75 @@ int ThrashInit_GetFlareCount(void)
 {
     return s_flareCount;
 }
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+extern int  SET3D_init(const char *driver_path, int width, int height, int bpp);
+extern void SET3D_shutdown(void);
+
+int sub_005525A0(uint32_t size)
+{
+#if defined(_WIN32)
+    void *mem = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (mem) {
+        VirtualFree(mem, 0, MEM_RELEASE);
+        return 1;
+    }
+    return 0;
+#else
+    void *mem = malloc(size);
+    if (mem) {
+        free(mem);
+        return 1;
+    }
+    return 0;
+#endif
+}
+
+void sub_00467B40(void)
+{
+    uint32_t alloc_size = 0x1800000; // 25,165,824 bytes
+    if (sub_005525A0(alloc_size)) {
+        printf("Increased texture allocation passed [%u]\n", (unsigned int)alloc_size);
+    } else {
+        printf("Increased texture allocation FAILED [%u]\n", (unsigned int)alloc_size);
+    }
+    fflush(stdout);
+}
+
+int sub_004677D0(void)
+{
+    const char *driver_env = getenv("THRASH_DRIVER");
+    if (!driver_env) driver_env = getenv("THRASH_DRIVERNAME");
+#if defined(_WIN32)
+    const char *driver = driver_env ? driver_env : "Drivers/openglz.dll";
+#else
+    const char *driver = driver_env ? driver_env : "Drivers/openglz.so";
+#endif
+    int ret = SET3D_init(driver, 640, 480, 32);
+    sub_00467B40();
+    return ret;
+}
+
+void sub_00467AA0(void)
+{
+    SET3D_shutdown();
+}
+
+#include "thrash.h"
+
+void sub_00468320(int a, int b, int c, int d)
+{
+    (void)d;
+    if (a > 0 && b > 0) {
+        ThrashInit_SetVideoMode(a, b, c ? c : 16, 0);
+        THRASH_setvideomode(a, b, c ? c : 16);
+        THRASH_clip(0, 0, a, b);
+    }
+}
+
+void sub_00464390(void)
+{
+}
