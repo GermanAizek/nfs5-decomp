@@ -157,26 +157,37 @@ int THRASH_setvideomode(int w, int h, int bpp) {
     }
 
 #else
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-
-    Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
-    if (ogl_fullscreen) {
-        flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-    }
-
-    ogl_window = SDL_CreateWindow("Need for Speed: Porsche Unleashed",
-                                  SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  w, h, flags);
     if (!ogl_window) {
-        fprintf(stderr, "THRASH_setvideomode: SDL_CreateWindow failed: %s\n", SDL_GetError());
-        return 0;
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+
+        Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
+        if (ogl_fullscreen) {
+            flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        }
+
+        ogl_window = SDL_CreateWindow("Need for Speed: Porsche Unleashed",
+                                      SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                      w, h, flags);
+        if (!ogl_window) {
+            fprintf(stderr, "THRASH_setvideomode: SDL_CreateWindow failed: %s\n", SDL_GetError());
+            return 0;
+        }
+    } else {
+        SDL_SetWindowFullscreen(ogl_window, ogl_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+        if (!ogl_fullscreen) {
+            SDL_SetWindowSize(ogl_window, w, h);
+        }
     }
 
-    ogl_context = SDL_GL_CreateContext(ogl_window);
     if (!ogl_context) {
-        fprintf(stderr, "THRASH_setvideomode: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
-        return 0;
+        ogl_context = SDL_GL_CreateContext(ogl_window);
+        if (!ogl_context) {
+            fprintf(stderr, "THRASH_setvideomode: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+            return 0;
+        }
+    } else {
+        SDL_GL_MakeCurrent(ogl_window, ogl_context);
     }
 
     int disp_w = w, disp_h = h;

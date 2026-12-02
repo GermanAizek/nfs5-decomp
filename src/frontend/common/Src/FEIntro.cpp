@@ -562,6 +562,23 @@ void FEIntro_Play(void) {
     FEIntro::RunIntroSequence(true);
 }
 
+uint32_t FEINTRO_sub_4db080(const char *font_name, const uint32_t *handles) /* VA: 0x004DB080 */
+{
+    static const char *const k_fontNames[7] = {
+        "univers7b", "univers8b", "univers9b", "univers10b",
+        "univers11b", "univers12b", "univers14b"
+    };
+    if (!font_name || !handles) {
+        return 0;
+    }
+    for (int i = 0; i < 7; ++i) {
+        if (strcasecmp(font_name, k_fontNames[i]) == 0) {
+            return handles[i];
+        }
+    }
+    return 0;
+}
+
 }
 
 

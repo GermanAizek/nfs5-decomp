@@ -94,3 +94,18 @@ void sub_004152C0(void)
 {
 }
 
+/* VA: 0x0041B110 */
+int* Race_sub_0041B110(void *self, int *out_pos, int screen_w, int screen_h)
+{
+    int h = screen_h - *(int *)((char *)self + 0x14);
+    out_pos[0] = (screen_w - *(int *)((char *)self + 0x10)) / 2;
+    out_pos[1] = h / 2;
+    return out_pos;
+}
+
+/* VA: 0x0041B140 */
+void Race_sub_0041B140(void *self, uint8_t val)
+{
+    *(uint8_t *)((char *)self + 0x118) = val;
+}
+

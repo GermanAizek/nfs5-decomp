@@ -13,11 +13,11 @@ struct FSHContainer {
 
 static uint32_t convert_16to32(uint16_t c, int type)
 {
-    if (c == 0x0001) {
+    int base_type = type & 0x7F;
+    if (c == 0x0001 && base_type != 0x29) {
         return 0;
     }
     uint32_t a, r, g, b;
-    int base_type = type & 0x7F;
     if (base_type == 0x6D) {
         /* ARGB4444 */
         a = ((c >> 12) & 0xF) * 17;
@@ -130,7 +130,7 @@ FSHContainer* FSH_OpenMemory(const uint8_t *data, size_t size)
                             }
                         } else if (pal_off + 16 + pal_count * 2 <= size) {
                             const uint16_t *pal16 = (const uint16_t*)(data + pal_off + 16);
-                            int conv_type = (pal_type == 0x2D) ? 0x7E : 0x78;
+                            int conv_type = (pal_type == 0x2D) ? 0x7E : ((pal_type == 0x29) ? 0x29 : 0x78);
                             for (int c = 0; c < pal_count; c++) {
                                 pal32[c] = convert_16to32(pal16[c], conv_type);
                             }

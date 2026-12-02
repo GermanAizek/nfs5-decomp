@@ -53,6 +53,8 @@ float            CarSpecs_GetGearRatio(int carId, int gearIndex);
 float            CarSpecs_GetMass(int carId);
 float            CarSpecs_GetDragCoeff(int carId);
 int              CarSpecs_GetRedlineRPM(int carId);
+float            CarSpecs_sub_0040E9F0(const void *car, int track_slices);
+int              CarSpecs_sub_0040EA60(int slice_offset);
 
 #ifdef __cplusplus
 }

@@ -1385,6 +1385,16 @@ int main() {
     assert(BIG_sub_00565A64(NULL, NULL, NULL, NULL) == 0);
     assert(BIG_sub_00565AA9(NULL, NULL, NULL, NULL) == 0);
     assert(BIG_sub_00565AC0(NULL, NULL, NULL, NULL) == 0);
+    assert(BIG_sub_00564470(NULL, NULL) == 0);
+    assert(BIG_sub_00564470(NULL, "test") == 0);
+    assert(BIG_sub_005644D0(NULL, NULL) == NULL);
+    assert(BIG_sub_00564580(NULL) == 0);
+    {
+        uint8_t fake_qfs[16] = { 0xFB, 0xC0 };
+        uint8_t fake_big[16] = { 'B', 'I', 'G', 'F' };
+        assert(BIG_sub_00564580(fake_qfs) == 0);
+        assert(BIG_sub_00564580(fake_big) == 0);
+    }
 
     // 9w. gluevc (THRASH driver loading and interface - 100%)
     printf("[9w] Testing newly restored gluevc functions...\n");
@@ -4546,6 +4556,72 @@ int main() {
     assert(Race_GetState() == RACE_STATE_RUNNING);
     Race_Abort();
     assert(Race_GetState() == RACE_STATE_FINISHED);
+    {
+        uint8_t fake_obj[0x120];
+        memset(fake_obj, 0, sizeof(fake_obj));
+        *(int *)(fake_obj + 0x10) = 200;
+        *(int *)(fake_obj + 0x14) = 100;
+        int pos[2] = {0, 0};
+        assert(Race_sub_0041B110(fake_obj, pos, 800, 600) == pos);
+        assert(pos[0] == 300 && pos[1] == 250);
+        Race_sub_0041B140(fake_obj, 0x42);
+        assert(fake_obj[0x118] == 0x42);
+    }
+    {
+        uint8_t fake_car[0xB00];
+        memset(fake_car, 0, sizeof(fake_car));
+        *(float *)(fake_car + 0xAF8) = 0.5f;
+        assert(fabsf(CarSpecs_sub_0040E9F0(fake_car, 100) - 300.0f) < 1e-4f);
+        assert((uint32_t)CarSpecs_sub_0040EA60(-10) == 0x80000000U);
+        assert((uint32_t)CarSpecs_sub_0040EA60(-9) == 0x80000000U);
+        assert((uint32_t)CarSpecs_sub_0040EA60(22) == 1U);
+        assert((uint32_t)CarSpecs_sub_0040EA60(30) == 1U);
+    }
+    {
+        const uint32_t fake_handles[7] = { 101, 102, 103, 104, 105, 106, 107 };
+        assert(FEINTRO_sub_4db080("Univers7b", fake_handles) == 101);
+        assert(FEINTRO_sub_4db080("Univers11B", fake_handles) == 105);
+        assert(FEINTRO_sub_4db080("unknown", fake_handles) == 0);
+        assert(FEINTRO_sub_4db080(NULL, fake_handles) == 0);
+    }
+    {
+        uint8_t buf[4 + 0xF0 * 2];
+        *(uint32_t *)buf = 0xF0 * 2;
+        memset(buf + 4, 0xAB, 0xF0 * 2);
+        uint8_t *ptr = buf;
+        void *out_data = NULL;
+        uint32_t out_size = 0, out_count = 0;
+        assert(GARAGE_sub_518e20(&ptr, &out_data, &out_size, &out_count) == 1);
+        assert(ptr == buf + sizeof(buf));
+        assert(out_size == 0xF0 * 2);
+        assert(out_count == 2);
+        assert(out_data != NULL && ((uint8_t *)out_data)[0] == 0xAB);
+        free(out_data);
+    }
+    {
+        uint32_t stack_obj[4] = {0};
+        assert(GARAGE_sub_5186b0(stack_obj, 0) == stack_obj);
+        assert(GARAGE_sub_518d40(stack_obj, 0) == stack_obj);
+        void *heap_obj1 = malloc(16);
+        void *heap_obj2 = malloc(16);
+        assert(GARAGE_sub_5186b0(heap_obj1, 1) == heap_obj1);
+        assert(GARAGE_sub_518d40(heap_obj2, 1) == heap_obj2);
+        assert(GARAGE_sub_518120(stack_obj, 0) == stack_obj);
+        assert(GARAGE_sub_518960(stack_obj, 0) == stack_obj);
+        void *mission_buf = malloc(0xF0);
+        uint32_t m_sz = 0xF0, m_cnt = 1;
+        GARAGE_sub_5192f0(&mission_buf, &m_sz, &m_cnt);
+        assert(mission_buf == NULL && m_sz == 0 && m_cnt == 0);
+    }
+    {
+        int atlas_info[24];
+        memset(atlas_info, 0, sizeof(atlas_info));
+        assert(FONTDTEX_sub_005700F0(atlas_info, 50, 100) == 1);
+        assert(atlas_info[0] == 64 && atlas_info[1] == 2);
+        assert(atlas_info[2] == 0 && atlas_info[3] == 64);
+        assert(atlas_info[4] == 64 && atlas_info[5] == 64);
+        assert(FONTDTEX_sub_005700F0(atlas_info, 32, 400) == 0);
+    }
     Race_Shutdown();
 
     // 18. Testing ai, bworld, carspecs, wanimation

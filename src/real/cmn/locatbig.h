@@ -76,6 +76,11 @@ int  BIG_sub_00565A64(void *a1, void *a2, void *a3, void *a4); /* VA: 0x00565A64
 int  BIG_sub_00565AA9(void *a1, void *a2, void *a3, void *a4); /* VA: 0x00565AA9 */
 int  BIG_sub_00565AC0(void *a1, void *a2, void *a3, void *a4); /* VA: 0x00565AC0 */
 
+/* Remaining locatbig.c functions */
+int   BIG_sub_00564470(void *bf, const char *entry_name); /* VA: 0x00564470 */
+void* BIG_sub_005644D0(void *bf, const char *entry_name); /* VA: 0x005644D0 */
+int   BIG_sub_00564580(void *bf);                         /* VA: 0x00564580 */
+
 #ifdef __cplusplus
 }
 #endif

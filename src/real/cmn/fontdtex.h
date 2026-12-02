@@ -70,6 +70,7 @@ int  FONTTEX_sub_57160d(void *a1);
 int  FONTTEX_sub_571630(void *a1);
 int  FONTTEX_sub_571648(void *a1);
 int  FONTTEX_sub_571655(void *a1);
+int  FONTDTEX_sub_005700F0(int *atlas_info, int width, int total_height); /* VA: 0x005700F0 */
 
 #ifdef __cplusplus
 }

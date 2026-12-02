@@ -167,3 +167,29 @@ int  FONTTEX_sub_571630(void *a1) { (void)a1; return 0; }
 int  FONTTEX_sub_571648(void *a1) { (void)a1; return 0; }
 int  FONTTEX_sub_571655(void *a1) { (void)a1; return 0; }
 
+/* VA: 0x005700F0 */
+int FONTDTEX_sub_005700F0(int *atlas_info, int width, int total_height)
+{
+    int y = 0;
+    int tex_size = 0x20;
+    while (tex_size < width) {
+        tex_size *= 2;
+    }
+    atlas_info[0] = tex_size;
+    atlas_info[1] = 0;
+    if (total_height > 0) {
+        while (atlas_info[1] != 10) {
+            int idx = atlas_info[1];
+            atlas_info[idx * 2 + 2] = y;
+            atlas_info[idx * 2 + 3] = tex_size;
+            y += tex_size;
+            atlas_info[1] = idx + 1;
+            if (total_height <= y) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return 1;
+}
+

@@ -116,3 +116,22 @@ void sub_00413E80(void)
 {
 }
 
+/* VA: 0x0040E9F0 */
+float CarSpecs_sub_0040E9F0(const void *car, int track_slices)
+{
+    return (float)track_slices * *(const float *)((const char *)car + 0xAF8) * 6.0f;
+}
+
+/* VA: 0x0040EA60 */
+int CarSpecs_sub_0040EA60(int slice_offset)
+{
+    int idx = slice_offset + 9;
+    if (idx < 0) {
+        return (int)0x80000000U;
+    }
+    if (idx > 0x1F) {
+        idx = 0x1F;
+    }
+    return (int)(1U << ((0x1FU - (uint8_t)idx) & 0x1FU));
+}
+

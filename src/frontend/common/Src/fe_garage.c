@@ -316,5 +316,78 @@ int FEGarage_JumpFwdAYear(int *pYear)
     return 0;
 }
 
+/* VA: 0x00518E20 */
+int GARAGE_sub_518e20(uint8_t **pBuf, void **out_data, uint32_t *out_size, uint32_t *out_count)
+{
+    if (!pBuf || !*pBuf) {
+        return 0;
+    }
+    uint32_t size = *(const uint32_t *)(*pBuf);
+    *pBuf += sizeof(uint32_t);
+    void *data = malloc(size);
+    if (!data && size > 0) {
+        return 0;
+    }
+    if (size > 0) {
+        memcpy(data, *pBuf, size);
+    }
+    *pBuf += size;
+    if (out_data) *out_data = data;
+    if (out_size) *out_size = size;
+    if (out_count) *out_count = size / 0xF0U;
+    return 1;
+}
+
+/* VA: 0x005186B0 */
+void *GARAGE_sub_5186b0(void *self, uint8_t flags)
+{
+    if (!self) return NULL;
+    if ((flags & 1) != 0) {
+        free(self);
+    }
+    return self;
+}
+
+/* VA: 0x00518D40 */
+void *GARAGE_sub_518d40(void *self, uint8_t flags)
+{
+    if (!self) return NULL;
+    if ((flags & 1) != 0) {
+        free(self);
+    }
+    return self;
+}
+
+/* VA: 0x00518120 */
+void *GARAGE_sub_518120(void *self, uint8_t flags)
+{
+    if (!self) return NULL;
+    if ((flags & 1) != 0) {
+        free(self);
+    }
+    return self;
+}
+
+/* VA: 0x00518960 */
+void *GARAGE_sub_518960(void *self, uint8_t flags)
+{
+    if (!self) return NULL;
+    if ((flags & 1) != 0) {
+        free(self);
+    }
+    return self;
+}
+
+/* VA: 0x005192F0 */
+void GARAGE_sub_5192f0(void **data, uint32_t *size, uint32_t *count)
+{
+    if (count) *count = 0;
+    if (size) *size = 0;
+    if (data && *data) {
+        free(*data);
+        *data = NULL;
+    }
+}
+
 
 

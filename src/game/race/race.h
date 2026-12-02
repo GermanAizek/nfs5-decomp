@@ -47,6 +47,8 @@ int       Race_GetCountdownDigit(void);
 void      Race_TogglePause(void);
 void      Race_Restart(void);
 void      Race_Abort(void);
+int*      Race_sub_0041B110(void *self, int *out_pos, int screen_w, int screen_h);
+void      Race_sub_0041B140(void *self, uint8_t val);
 
 #ifdef __cplusplus
 }

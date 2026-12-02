@@ -21,6 +21,7 @@ uint32_t FEINTRO_sub_4dd250(void);                               /* VA: 0x004DD2
 uint32_t FEINTRO_sub_4dd260(void);                               /* VA: 0x004DD260 */
 void     FEINTRO_sub_4dd380(void);                               /* VA: 0x004DD380 */
 void     FEINTRO_sub_4de770(void *obj);                          /* VA: 0x004DE770 */
+uint32_t FEINTRO_sub_4db080(const char *font_name, const uint32_t *handles); /* VA: 0x004DB080 */
 
 void     FEIntro_StopMovie(void);
 int      FEIntro_IsPlaying(void);

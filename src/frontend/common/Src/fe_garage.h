@@ -34,6 +34,12 @@ void   *GARAGE_sub_5146d0(void *ptr);                        /* VA: 0x005146D0 *
 void   *GARAGE_sub_515100(void *ptr);                        /* VA: 0x00515100 */
 void   *GARAGE_sub_51568a(void *obj, void *arg);             /* VA: 0x0051568A */
 void   *GARAGE_sub_515720(void *arg);                        /* VA: 0x00515720 */
+int     GARAGE_sub_518e20(uint8_t **pBuf, void **out_data, uint32_t *out_size, uint32_t *out_count); /* VA: 0x00518E20 */
+void   *GARAGE_sub_5186b0(void *self, uint8_t flags); /* VA: 0x005186B0 */
+void   *GARAGE_sub_518d40(void *self, uint8_t flags); /* VA: 0x00518D40 */
+void   *GARAGE_sub_518120(void *self, uint8_t flags); /* VA: 0x00518120 */
+void   *GARAGE_sub_518960(void *self, uint8_t flags); /* VA: 0x00518960 */
+void    GARAGE_sub_5192f0(void **data, uint32_t *size, uint32_t *count); /* VA: 0x005192F0 */
 
 #ifdef __cplusplus
 }

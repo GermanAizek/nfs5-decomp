@@ -243,3 +243,40 @@ int  BIG_sub_00565A53(void *a1, void *a2, void *a3, void *a4) { (void)a1; (void)
 int  BIG_sub_00565A64(void *a1, void *a2, void *a3, void *a4) { (void)a1; (void)a2; (void)a3; (void)a4; return 0; }
 int  BIG_sub_00565AA9(void *a1, void *a2, void *a3, void *a4) { (void)a1; (void)a2; (void)a3; (void)a4; return 0; }
 int  BIG_sub_00565AC0(void *a1, void *a2, void *a3, void *a4) { (void)a1; (void)a2; (void)a3; (void)a4; return 0; }
+
+extern int INITMR_detect_archive_type(void *stream);
+extern int STREAM_sub_0056C8C0(void *a1, void *a2, void *a3, void *a4);
+
+/* VA: 0x00564470 */
+int BIG_sub_00564470(void *bf, const char *entry_name)
+{
+    int local_var = 0;
+    if (!entry_name) {
+        return 0;
+    }
+    BIG_sub_005643F0(bf, (void *)entry_name, NULL, &local_var);
+    return local_var;
+}
+
+/* VA: 0x005644D0 */
+void* BIG_sub_005644D0(void *bf, const char *entry_name)
+{
+    int offset = BIG_sub_00564470(bf, entry_name);
+    if (offset == 0) {
+        return NULL;
+    }
+    return (void *)((char *)bf + offset);
+}
+
+/* VA: 0x00564580 */
+int BIG_sub_00564580(void *bf)
+{
+    int type = INITMR_detect_archive_type(bf);
+    if (type == 1) {
+        return STREAM_sub_0056C8C0((char *)bf + 4, (void *)2, NULL, NULL);
+    }
+    if (type == 2) {
+        return STREAM_sub_0056C8C0((char *)bf + 8, (void *)4, NULL, NULL);
+    }
+    return 0;
+}
